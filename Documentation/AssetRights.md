@@ -88,3 +88,7 @@ screenshots, trailers and paid promotion. No external source, attribution
 or license is required for these shapes. The weapon fittings reuse the
 existing ballista, crystal, beam and bolt sprites. No new third-party assets
 were imported. Existing asset obligations still apply to composite scenes.
+
+## Procedural river animation · 17 December 2026
+
+The eight-color palette and 16-frame animation in `Assets/RollingSiege/WaterArt.cs` (SHA-256 `c511ec74097bfc45c38cc7f1ef7169589162a2db5b0b8e7a4c95e83ae4862a23`) were authored directly for Rolling Siege. The code generates every pixel from coordinates and seeded random numbers. It imports and samples no external artwork. The project can edit these original visuals and use them in store distribution, ad-supported gameplay, store listings, screenshots, trailers and paid promotional ads. No third-party art license or credit applies to this water effect. Other artwork in the scene is reviewed separately.

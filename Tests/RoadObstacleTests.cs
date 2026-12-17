@@ -10,6 +10,12 @@ static class RoadObstacleTests
 
     static void Main()
     {
+        var bank=new RoadObstacles();
+        bank.Add(12,2.6f,1.85f,1.85f);
+        Check(!bank.Blocks(12,1.4f,12,1.4f),"bag center outside tree");
+        Check(bank.Blocks(12,1.4f,12,1.4f,.42f),"bag edge overlaps tree");
+        Check(!bank.Blocks(12,1.15f,12,1.15f,.42f),"clear spot toward center");
+        Check(bank.Blocks(10,1.4f,14,1.4f,.42f),"magnet sweep clips tree");
         var map=new RoadObstacles();
         map.Add(17,0,3,2.04f);
         map.Add(17,5.65f,5,4);

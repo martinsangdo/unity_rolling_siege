@@ -246,6 +246,8 @@ namespace RollingSiege
             gateStarted=true;
         }
 
+        const float GoldSize=.72f, PineSize=3.2f;
+
         Actor Spawn(Enemy type,float x,float y,float vx=0,float vy=0)
         {
             foreach(var a in actors)
@@ -282,7 +284,7 @@ namespace RollingSiege
                     case Enemy.Miner:s=art.miners[0];w=h=3;a.hp=2;break;
                     case Enemy.Knight:s=art.guards[0];w=h=3;a.hp=4;break;
                     case Enemy.Arrow:s=art.missile;w=1.3f;h=.49f;break;
-                    case Enemy.Pine:s=art.pineBlock;w=h=3.2f;a.hp=3;break;
+                    case Enemy.Pine:s=art.pineBlock;w=h=PineSize;a.hp=3;break;
                     case Enemy.Boulder:s=art.rock;w=1.58f;h=1.35f;a.hp=3;break;
                     case Enemy.Rampart:s=art.rampart;w=1.75f;h=2.1f;a.hp=6;break;
                     case Enemy.Torch: s=art.light[0]; w=h=2.65f; a.hp=2;break;
@@ -294,7 +296,7 @@ namespace RollingSiege
                     case Enemy.Bolt: s=art.missile;w=.94f;h=.35f;break;
                     case Enemy.Bomb: s=art.bomb;w=h=.89f;break;
                     case Enemy.Gate: s=art.fortress;w=4.7f;h=3.52f;a.hp=16;break;
-                    case Enemy.Gold:s=art.coin;w=h=.72f;break;
+                    case Enemy.Gold:s=art.coin;w=h=GoldSize;break;
                     case >=Enemy.BriarBoar and <=Enemy.CrownBattery:
                         s=art.LocalFrame(type,0);
                         a.hp=WorldEnemies.Health(type);
@@ -636,7 +638,13 @@ namespace RollingSiege
                 foreach(var a in actors)
                 {
                     if(!Run.Moving) break;
-                    if(a.live) TickActor(a,dt,step);
+                    if(a.live && a.type!=Enemy.Gold) TickActor(a,dt,step);
+                }
+                // Resolve bags after the pines have scrolled to their current positions.
+                foreach(var a in actors)
+                {
+                    if(!Run.Moving) break;
+                    if(a.live && a.type==Enemy.Gold) TickActor(a,dt,step);
                 }
                 if(Run.Moving && !MiniActive && !gateStarted &&
                    terrain.Step(Run,dt,Position.x,Position.y))
@@ -730,6 +738,39 @@ namespace RollingSiege
             return hit;
         }
 
+        bool GoldBlocked(Vector2 from,Vector2 to)
+        {
+            const float margin=GoldSize/2+.06f;
+            float offset=MapOffset;
+            if(art.Cover(Run).Blocks(from.x+offset,from.y,to.x+offset,to.y,margin)) return true;
+            // Destructible pines have smaller combat hitboxes than their visible crowns.
+            const float extent=PineSize/2+margin;
+            foreach(var tree in actors)
+            {
+                if(!tree.live || tree.type!=Enemy.Pine) continue;
+                Vector2 p=tree.pos;
+                if(RoadObstacles.Entry(from.x,from.y,to.x,to.y,p.x-extent,p.x+extent,
+                    p.y-extent,p.y+extent)<=1) return true;
+            }
+            return false;
+        }
+
+        bool PlaceGold(Actor bag)
+        {
+            if(!GoldBlocked(bag.pos,bag.pos)) return true;
+            // Prefer the nearest clear spot toward the road center.
+            float inward=bag.pos.y>0?-1:1;
+            for(int i=1;i<=24;i++)
+                for(int sign=1;sign>=-1;sign-=2)
+                {
+                    var spot=bag.pos+Vector2.up*(inward*sign*i*.25f);
+                    if(Mathf.Abs(spot.y)>2.85f || GoldBlocked(spot,spot)) continue;
+                    bag.pos=spot;
+                    return true;
+                }
+            return false;
+        }
+
         void TickActor(Actor a,float dt,float step)
         {
             a.art.color=Color.Lerp(Color.white,new Color(1,.55f,.4f),a.flash/.18f);
@@ -779,6 +820,15 @@ namespace RollingSiege
             gap=Position-a.pos;
             switch(a.type)
             {
+                case Enemy.Gold:
+                    if(!PlaceGold(a)) { Hide(a); return; }
+                    gap=Position-a.pos;
+                    if(Run.Has(Gear.Magnet) && gap.magnitude<4.6f)
+                    {
+                        Vector2 next=Vector2.Lerp(a.pos,Position,dt*9);
+                        if(!GoldBlocked(a.pos,next)) a.pos=next;
+                    }
+                    break;
                 case Enemy.Torch:
                     a.pos.x-=1.45f*dt;
                     a.pos.y+=Mathf.Clamp(gap.y,-1,1)*dt*1.15f;
@@ -819,7 +869,6 @@ namespace RollingSiege
             r.sortingOrder=a.type==Enemy.Bolt?55:15-(int)(a.pos.y*3);
             if(a.type==Enemy.Bolt || StationaryDefense(a)) return;
             if(a.type==Enemy.Arrow || a.type==Enemy.Bomb) CheckDodge(a,before,gap);
-            if(a.type==Enemy.Gold && Run.Has(Gear.Magnet) && gap.magnitude<4.6f) a.pos+=gap*dt*9;
             bool wide=a.type==Enemy.Pine || a.type==Enemy.Rampart || a.type==Enemy.Champion || a.type==Enemy.Gate || a.type==Enemy.Fence || a.type==Enemy.Tower;
             if(Mathf.Abs(gap.x)>(wide?1.65f:1.32f) || Mathf.Abs(gap.y)>(wide?1.18f:.89f)) return;
             if(a.type==Enemy.Arrow && (Covered(a.pos,Position) || FirstCover(a.pos,Position,out _)!=null)) return;

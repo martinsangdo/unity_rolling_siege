@@ -8,7 +8,7 @@ namespace RollingSiege
         internal Sprite pineBlock, rock, rampart;
         internal Sprite[] rangers, miners, guards, sentries;
         Transform scenery;
-        Sprite paving,grass,stream,fern,mushroom,mine,skull,towerRed,palace;
+        Sprite paving,grass,fern,mushroom,mine,skull,towerRed,palace;
         int map=-1;
         Route activePath;
         static readonly Color32[] roadTints={
@@ -27,6 +27,7 @@ namespace RollingSiege
             internal Sprite strip;
             internal readonly RoadObstacles cover=new();
             internal readonly List<(SpriteRenderer renderer,Sprite species,Vector3 origin)> wildlife=new();
+            internal readonly List<SpriteRenderer> waterBands=new();
             internal readonly List<SpriteRenderer> torches=new();
         }
         readonly List<Section> sections=new();
@@ -46,7 +47,6 @@ namespace RollingSiege
             rampart=Cut(cliff,64,184,64,64);
             paving=Cut(cliff,64,64,64,64);
             grass=Cut(terrain,64,64,64,64);
-            stream=Cut(water,0,0,64,64);
             fern=Cut(Sheet("Fern"),22,23,22,23);
             mushroom=Cut(Sheet("Mushroom"),14,12,38,37);
             mine=Cut(Sheet("GoldMine_Active"),0,0,192,128);
@@ -137,8 +137,14 @@ namespace RollingSiege
             {
                 var r=Draw("Ground",tile,centerX,y,1,1,order,root);
                 r.drawMode=SpriteDrawMode.Tiled;
-                r.transform.localScale=Vector3.one*1.875f;
-                r.size=new Vector2(SectionLength/1.875f,h/1.875f);
+                float scale=1.875f;
+                if(tile==current[0])
+                {
+                    section.waterBands.Add(r);
+                    scale=h/tile.bounds.size.y;
+                }
+                r.transform.localScale=Vector3.one*scale;
+                r.size=new Vector2(SectionLength/scale,h/scale);
                 r.color=tint;
             }
             bool green=region==0 || region==4;
@@ -146,13 +152,14 @@ namespace RollingSiege
             bool river=green || region==6 || region==8;
             Color tint=Color.Lerp(ground[region],roadTints[region],.028f*(level%5));
             Band(green?grass:paving,0,14,-39,tint);
+            bool HasWater(int sectionIndex,int side)=>river ||
+                (region!=9 && (sectionIndex+level+(side>0?1:0))%3==0);
             for(int side=-1;side<=1;side+=2)
             {
-                // Alternate shoreline and cliff sections in the frozen, desert and volcanic worlds.
-                bool inlet=!river && region!=9 && (index+level+(side>0?1:0))%3==0;
+                bool wet=HasWater(index,side);
                 Color waterTint=region==5?new Color(1,.34f,.13f):roadTints[region];
-                Band(river || inlet?stream:rampart,side*bankCenter,bankWidth,-38,
-                    river || inlet?waterTint:tint);
+                Band(wet?current[0]:rampart,side*bankCenter,bankWidth,-38,
+                    wet?waterTint:tint);
                 for(int j=index*SectionLength/2;j<(index+1)*SectionLength/2;j++)
                 {
                     float x=-SectionLength/2+2*j+(side>0?1:0);
@@ -170,7 +177,21 @@ namespace RollingSiege
                         {
                             // Leave room to enter from either fork and pass both sides of a median.
                             float lane=junction || hazardLane?4.08f:style==2?3.65f:0;
-                            center=side*Mathf.Max(side*center,lane+h/2);
+                            // A tree at a section seam can extend into the next inlet.
+                            bool nearWater=wet ||
+                                (index>0 && x-w/2<start && HasWater(index-1,side)) ||
+                                (x+w/2>start+SectionLength && HasWater(index+1,side));
+                            if((sprite==oak || sprite==pineBlock) && nearWater)
+                            {
+                                float shore=bankCenter-bankWidth/2-.15f;
+                                if(lane>=shore) return;
+                                float scale=Mathf.Min(1,1.85f/w);
+                                w*=scale;
+                                h*=scale;
+                                if(!ClearBank(style,level,side,x,w,shore-h)) return;
+                                center=side*(shore-h/2);
+                            }
+                            else center=side*Mathf.Max(side*center,lane+h/2);
                             section.cover.Add(x,center,w,h);
                         }
                         Draw("Landmark",sprite,x,center,w,h,-32+j%2,root).color=color;

@@ -21,6 +21,7 @@ namespace RollingSiege
         readonly List<Transform> landmarks=new();
         readonly SpriteRenderer[] wrecks=new SpriteRenderer[3];
         readonly Transform[] bridges=new Transform[2];
+        float riverHalfWidth;
         readonly Color[] tones={
             new Color(.95f,.83f,.72f),new Color(.82f,.89f,.69f),new Color(1,.73f,.55f),
             new Color(.83f,.82f,.88f),new Color(.92f,.66f,.56f),new Color(.82f,.62f,.56f)};
@@ -85,6 +86,7 @@ namespace RollingSiege
             blast=Row(explosion,192,192,9);
             gear=new[]{missile,bow[0],crew[0],bomb,wheel,worker[0],coin,missile};
             BuildWayside();
+            BuildWater();
             Landscape();
             BuildRoutes();
             Vehicle();
@@ -136,7 +138,7 @@ namespace RollingSiege
                 var r=Draw("Wayside",detail,0,side*(4.66f+.22f*Mathf.Cos(i*9)),w,
                     small?.62f:w,-60+i%5);
                 r.flipX=i%4<2;
-                waysideProps.Add((r,detail,r.transform.localPosition.y));
+                waysideProps.Add((r,detail,r.transform.localPosition.y,w/2));
             }
             home=Draw("Home",keep,-8.6f,.1f,4,3.2f,-40).transform;
             for(int i=0;i<6;i++)
@@ -148,14 +150,13 @@ namespace RollingSiege
                 for(float x=28+i*13-12-78;x<=SiegeRun.ForkEnd+22;x+=78)
                     approachCover.Add(x,r.transform.localPosition.y,2.1f,i%3==0?2.85f:1.6f);
             }
-            var river=Cut(water,0,0,64,64);
+            riverHalfWidth=3.5f/.64f/2; // Preserve the original crossing footprint.
             for(int i=0;i<2;i++)
             {
                 var crossing=bridges[i]=new GameObject("Crossing").transform;
                 crossing.SetParent(transform,false);
-                var stream=Draw("River",river,0,0,1,1,-70,crossing);
-                stream.drawMode=SpriteDrawMode.Tiled;
-                stream.size=new Vector2(3.5f,12);
+                var river=crossings[i]=Draw("River",current[0],0,0,18.75f,2*riverHalfWidth,-70,crossing);
+                river.transform.localRotation=Quaternion.Euler(0,0,90);
                 for(int j=-3;j<=3;j++)
                     Draw("Planks",deck,0,j*1.02f,4.25f,1.22f,-65,crossing);
             }
@@ -166,7 +167,7 @@ namespace RollingSiege
             }
         }
 
-        readonly List<(SpriteRenderer renderer,Sprite species,float y)> waysideProps=new();
+        readonly List<(SpriteRenderer renderer,Sprite species,float y,float halfWidth)> waysideProps=new();
         Transform home;
         void Vehicle()
         {
@@ -236,6 +237,7 @@ namespace RollingSiege
         public void Tick(SiegeRun run,float time,float road,float viewWidth)
         {
             ScrollRoute(run,time);
+            AnimateWater(time);
             // The leftward tile offset can expose a full tile on the right on wide phones.
             if(!Mathf.Approximately(trailWidth,viewWidth))
             {
@@ -251,12 +253,13 @@ namespace RollingSiege
             for(int i=0;i<2;i++) bridges[i].position=new Vector2(Mathf.Repeat(46+i*74-road,160)-12,0);
             for(int i=0;i<waysideProps.Count;i++)
             {
-                var (r,species,y)=waysideProps[i];
+                var (r,species,y,halfWidth)=waysideProps[i];
                 var origin=new Vector3(Mathf.Repeat(i/2*1.25f-road,25)-12.5f,y,0);
                 AnimateAnimal(r,species,origin,time+i*.73f);
                 float x=r.transform.position.x;
-                r.enabled=Mathf.Abs(x-bridges[0].position.x)>2.3f &&
-                    Mathf.Abs(x-bridges[1].position.x)>2.3f;
+                float clearance=riverHalfWidth+halfWidth;
+                r.enabled=Mathf.Abs(x-bridges[0].position.x)>clearance &&
+                    Mathf.Abs(x-bridges[1].position.x)>clearance;
             }
             fork.gameObject.SetActive(run.AtFork);
             fork.localPosition=new Vector2(-5.65f+run.NextFork-run.LegDistance,0);
@@ -281,6 +284,6 @@ namespace RollingSiege
             captain.color=Color.Lerp(Color.white,new Color(1,.52f,.44f),Mathf.Clamp01(run.Grace/.72f));
         }
 
-        void OnDestroy(){ ClearMap(); foreach(var s in cache) if(s) Destroy(s); Destroy(wayside); Destroy(wheelTexture); Destroy(frameArt); Destroy(bowAtlas); Destroy(combatAtlas); }
+        void OnDestroy(){ ClearMap(); foreach(var s in cache) if(s) Destroy(s); Destroy(waterAtlas); Destroy(wayside); Destroy(wheelTexture); Destroy(frameArt); Destroy(bowAtlas); Destroy(combatAtlas); }
     }
 }

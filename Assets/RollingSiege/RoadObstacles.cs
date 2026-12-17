@@ -49,10 +49,10 @@ namespace RollingSiege
         }
 
         // Segment against both slabs, including shots starting inside cover.
-        internal bool Blocks(float x,float y,float endX,float endY)
+        internal bool Blocks(float x,float y,float endX,float endY,float padding=0)
         {
             foreach(var b in boxes)
-                if(Entry(x,y,endX,endY,b.left,b.right,b.bottom,b.top)<=1) return true;
+                if(Entry(x,y,endX,endY,b.left-padding,b.right+padding,b.bottom-padding,b.top+padding)<=1) return true;
             return false;
         }
 
