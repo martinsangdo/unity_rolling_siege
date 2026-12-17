@@ -137,6 +137,9 @@ namespace RollingSiege
                 float side=i%2==0?-1:1;
                 var r=Draw("Outpost",i%3==0?house:rubble,0,side*3.96f,2.1f,i%3==0?2.85f:1.6f,-48);
                 landmarks.Add(r.transform);
+                // The six outposts repeat every 78 units on the opening road.
+                for(float x=28+i*13-12-78;x<=SiegeRun.Length+20;x+=78)
+                    approachCover.Add(x,r.transform.localPosition.y,2.1f,i%3==0?2.85f:1.6f);
             }
             var river=Cut(water,0,0,64,64);
             for(int i=0;i<2;i++)
@@ -214,6 +217,11 @@ namespace RollingSiege
             foreach(var g in parts) g.SetActive(false);
         }
 
+        internal void ClearGateRubble()
+        {
+            foreach(var r in wrecks) r.enabled=false;
+        }
+
         public void Breach(float y) => wrecks[Mathf.Clamp(Mathf.RoundToInt(y/2.5f)+1,0,2)].enabled=true;
 
         public void Tick(SiegeRun run,float time,float road)
@@ -239,7 +247,6 @@ namespace RollingSiege
                 var t=landmarks[i];
                 t.localPosition=new Vector2(Mathf.Repeat(28+i*13-road,78)-12,t.localPosition.y);
             }
-            if(run.State==Phase.Camp) foreach(var r in wrecks) r.enabled=false;
             extension.gameObject.SetActive(run.Upgrades>=2);
             cart.localScale=Vector3.one*(run.State==Phase.Camp?1.68f:1+.035f*run.Upgrades);
             magnet.localPosition=Vector3.up*(.10f*Mathf.Sin(time*5));

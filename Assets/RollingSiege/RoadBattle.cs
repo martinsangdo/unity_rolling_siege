@@ -20,7 +20,7 @@ namespace RollingSiege
             public float frost,nextBurn;
             public int burn;
             public SpriteRenderer art;
-            public Vector2 pos, velocity;
+            public Vector2 pos, velocity, coverSize;
             public int hp;
             public float age, flash, timer;
             public bool live;
@@ -156,6 +156,8 @@ namespace RollingSiege
 
         void ClearField()
         {
+            // Replay can start a new road without rendering a frame in camp.
+            art.ClearGateRubble();
             art.contact.enabled=false;
             chilled=0;
             foreach(var a in actors) Hide(a);
@@ -241,6 +243,13 @@ namespace RollingSiege
                     case Enemy.Gate: s=art.fortress;w=4.7f;h=3.52f;a.hp=16;break;
                     default:s=art.coin;w=h=.72f;break;
                 }
+                a.coverSize=type switch
+                {
+                    Enemy.Boulder or Enemy.Rampart or Enemy.Tower or Enemy.Gate=>new Vector2(w,h),
+                    Enemy.Pine=>new Vector2(1.6f,2),
+                    Enemy.Fence=>new Vector2(h,w),
+                    _=>Vector2.zero
+                };
                 var r=a.art;
                 RoadArt.Fit(r,s,w,h);
                 r.flipX=type==Enemy.Torch || type==Enemy.Bomber || type==Enemy.Champion || type==Enemy.Ranger || type==Enemy.Sentry || type==Enemy.Miner || type==Enemy.Knight;
@@ -310,6 +319,32 @@ namespace RollingSiege
             manualUntil=Time.time+1.3f;
         }
 
+        readonly RoadObstacles defenses=new();
+        bool StationaryDefense(Actor a)=>!MiniActive && a.coverSize.x>0 && a.velocity==Vector2.zero;
+
+        // Wave defenses use screen positions, unlike the fixed map. Reuse the list between frames.
+        void GatherDefenses()
+        {
+            defenses.Clear();
+            foreach(var a in actors)
+                if(a.live && StationaryDefense(a))
+                    defenses.Add(a.pos.x,a.pos.y,a.coverSize.x,a.coverSize.y);
+        }
+
+        float Travel(Vector2 position,float delta,bool vertical)
+        {
+            float allowed=art.Cover(Run).Travel(MapOffset+position.x,position.y,delta,vertical,Run.Upgrades);
+            return defenses.Travel(position.x,position.y,allowed,vertical,Run.Upgrades);
+        }
+
+        float MapOffset=>Run.Path==Route.Approach?Run.Distance:Run.LegDistance-SiegeRun.ForkEnd;
+
+        bool Covered(Vector2 from,Vector2 to,float scroll=0)
+        {
+            float offset=MapOffset;
+            return art.Cover(Run).Blocks(from.x+offset-scroll,from.y,to.x+offset,to.y);
+        }
+
         void FollowRoute()
         {
             var body=art.motor;
@@ -333,6 +368,7 @@ namespace RollingSiege
             Shots++;
             speaker.PlayOneShot(shot,.32f);
             Vector2 muzzle=art.LaunchPoint;
+            if(Covered(Position,muzzle)) return;
             int spread=Run.Has(Gear.Volley)?2:1;
             for(int i=-spread;i<=spread;i++)
                 Spawn(Enemy.Bolt,muzzle.x,muzzle.y,15,i*1.65f);
@@ -402,7 +438,12 @@ namespace RollingSiege
             FollowRoute();
             var wanted=Vector2.ClampMagnitude((new Vector2(aimX,aimY)-m.position)*11,9);
             if(chilled>0) wanted=Vector2.ClampMagnitude(wanted,4.5f);
-            m.AddForce((wanted-m.linearVelocity)*21);
+            float dt=Time.fixedDeltaTime;
+            var velocity=Vector2.Lerp(m.linearVelocity,wanted,21*dt);
+            GatherDefenses();
+            float dx=Travel(m.position,velocity.x*dt,false);
+            float dy=Travel(m.position+Vector2.right*dx,velocity.y*dt,true);
+            m.linearVelocity=new Vector2(dx/dt,dy/dt);
         }
 
         void Update()
@@ -417,7 +458,11 @@ namespace RollingSiege
             if(Run.Moving)
             {
                 int turns=Run.Turns;
-                Run.Tick(dt,Position.y,MiniActive);
+                GatherDefenses();
+                float limit=Travel(Position,SiegeRun.Cruise*dt,false);
+                Run.Tick(dt,Position.y,MiniActive,limit);
+                // Keep the steering target under player control while the nose is blocked.
+                if(!MiniActive && limit<Run.Speed*dt) manualUntil=Time.time+1.3f;
                 if(Run.Turns!=turns)
                 {
                     pattern=0;
@@ -442,7 +487,7 @@ namespace RollingSiege
                 if(gateStarted) Boss(dt);
                 if(Run.Garage.commander==Commander.Monk && (prayer-=dt)<=0){ Run.Heal(3); prayer=4; }
                 if(Run.Has(Gear.Forge) && (heal-=dt)<=0){ Run.Heal(4); heal=5; }
-                if(Run.Has(Gear.Archer) && (autoFire-=dt)<=0) Assist();
+                if(!MiniActive && !gateStarted && Run.Has(Gear.Archer) && (autoFire-=dt)<=0) Assist();
                 foreach(var a in actors)
                 {
                     if(!Run.Moving) break;
@@ -487,11 +532,29 @@ namespace RollingSiege
             {
                 if(!a.live || !Target(a.type) || a.pos.x<=Position.x) continue;
                 float d=Vector2.Distance(a.pos,Position);
-                if(d<nearest){ nearest=d;best=a; }
+                if(d<nearest && !Covered(Position,a.pos)){ nearest=d;best=a; }
             }
             if(best==null)return;
             var v=(best.pos-Position).normalized*17;
             Spawn(Enemy.Bolt,Position.x,Position.y,v.x,v.y);
+        }
+
+        // Destructible cover absorbs enemy arrows and takes damage even from piercing bolts.
+        Actor FirstCover(Vector2 from,Vector2 to,out float fraction)
+        {
+            Actor hit=null;
+            fraction=float.PositiveInfinity;
+            foreach(var a in actors)
+            {
+                if(!a.live || a.coverSize.x==0) continue;
+                Vector2 half=a.coverSize*.5f;
+                float entry=RoadObstacles.Entry(from.x,from.y,to.x,to.y,
+                    a.pos.x-half.x,a.pos.x+half.x,a.pos.y-half.y,a.pos.y+half.y);
+                if(entry>=fraction) continue;
+                fraction=entry;
+                hit=a;
+            }
+            return hit;
         }
 
         void TickActor(Actor a,float dt,float step)
@@ -503,12 +566,31 @@ namespace RollingSiege
             a.flash-=dt;
             var r=a.art;
 
+            Vector2 before=a.pos;
             // Champions enter in camera space after the road stops.
             if(a.type!=Enemy.Champion && a.type!=Enemy.Bolt && a.type!=Enemy.Bomb && a.type!=Enemy.Arrow) a.pos.x-=step;
             a.pos+=a.velocity*dt;
             Vector2 gap=Position-a.pos;
             RouteMove(a,dt,gap);
             if(a.hazard!=Hazard.None && !MoveHazard(a,dt)) return;
+            if(a.type==Enemy.Bolt || a.type==Enemy.Arrow)
+            {
+                var obstacle=FirstCover(before,a.pos,out float entry);
+                if(obstacle!=null && a.type==Enemy.Bolt)
+                {
+                    a.pos=Vector2.Lerp(before,a.pos,entry);
+                    float offset=MapOffset-step;
+                    if(art.Cover(Run).Blocks(before.x+offset,before.y,a.pos.x+offset+step*entry,a.pos.y))
+                        Hide(a);
+                    else BoltImpact(a,obstacle);
+                    return;
+                }
+                if(obstacle!=null || Covered(before,a.pos,step))
+                {
+                    Hide(a);
+                    return;
+                }
+            }
             gap=Position-a.pos;
             switch(a.type)
             {
@@ -538,9 +620,10 @@ namespace RollingSiege
                     r.transform.right=a.velocity;
                     foreach(var target in actors)
                     {
-                        if(target==a.previous || !target.live || !Target(target.type)) continue;
-                        float radius=target.type==Enemy.Champion || target.type==Enemy.Gate?1.2f:target.type==Enemy.Tower || target.type==Enemy.Fence?.95f:.63f;
+                        if(target==a.previous || !target.live || target.coverSize.x>0 || !Target(target.type)) continue;
+                        float radius=target.type==Enemy.Champion?1.2f:.63f;
                         if((target.pos-a.pos).sqrMagnitude>radius*radius) continue;
+                        if(Covered(a.pos,target.pos) || FirstCover(a.pos,target.pos,out _)!=null) continue;
                         BoltImpact(a,target);
                         return;
                     }
@@ -549,10 +632,11 @@ namespace RollingSiege
             if(a.pos.x< -12 || a.pos.x>21 || Mathf.Abs(a.pos.y)>6){ Hide(a); return; }
             r.transform.position=a.pos;
             r.sortingOrder=a.type==Enemy.Bolt?55:15-(int)(a.pos.y*3);
-            if(a.type==Enemy.Bolt) return;
+            if(a.type==Enemy.Bolt || StationaryDefense(a)) return;
             if(a.type==Enemy.Gold && Run.Has(Gear.Magnet) && gap.magnitude<4.6f) a.pos+=gap*dt*9;
             bool wide=a.type==Enemy.Pine || a.type==Enemy.Rampart || a.type==Enemy.Champion || a.type==Enemy.Gate || a.type==Enemy.Fence || a.type==Enemy.Tower;
             if(Mathf.Abs(gap.x)>(wide?1.65f:1.32f) || Mathf.Abs(gap.y)>(wide?1.18f:.89f)) return;
+            if(a.type==Enemy.Arrow && (Covered(a.pos,Position) || FirstCover(a.pos,Position,out _)!=null)) return;
             if(a.type==Enemy.Gold || a.type==Enemy.Repair)
             {
                 if(a.type==Enemy.Gold) Run.Loot+=3;

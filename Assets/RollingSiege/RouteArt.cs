@@ -46,6 +46,15 @@ namespace RollingSiege
 
         }
 
+        readonly RoadObstacles approachCover=new(),routeCover=new();
+
+        internal RoadObstacles Cover(SiegeRun run)
+        {
+            if(run.Path==Route.Approach) return approachCover;
+            if(map!=run.Level || activePath!=run.Path) BuildMap(run.Level,run.Path);
+            return routeCover;
+        }
+
         void ClearMap()
         {
             if(scenery)
@@ -58,6 +67,7 @@ namespace RollingSiege
                 Destroy(routeStrip.texture);
                 Destroy(routeStrip);
             }
+            routeCover.Clear();
             wildlife.Clear();
             torches.Clear();
         }
@@ -110,7 +120,17 @@ namespace RollingSiege
                     int pick=rng.Next(10);
                     void Place(Sprite sprite,float w,float h,Color color,float offset=0)
                     {
-                        Draw("Landmark",sprite,x,y+side*offset,w,h,-32+j%2,root).color=color;
+                        float center=y+side*offset;
+                        if(sprite==rock || sprite==keep || sprite==palace || sprite==towerRed ||
+                           sprite==mine || sprite==house || sprite==rubble || sprite==pineBlock ||
+                           sprite==oak || sprite==mineral)
+                        {
+                            // Leave room to enter from either fork and pass both sides of a median.
+                            float lane=x<7?4.08f:style==2?3.65f:0;
+                            center=side*Mathf.Max(side*center,lane+h/2);
+                            routeCover.Add(x,center,w,h);
+                        }
+                        Draw("Landmark",sprite,x,center,w,h,-32+j%2,root).color=color;
                     }
                     void Wildlife(Sprite species,float center,float w,float h)
                     {
@@ -199,7 +219,11 @@ namespace RollingSiege
             if(style==2)
                 foreach(int start in new[]{0,52})
                     for(int j=11;j<=23;j+=3)
-                        Draw("Median",j==17?palace:towerRed,start+j,0,j==17?3:1.2f,2.04f,-28,root).color=roadTints[region];
+                    {
+                        float width=j==17?3:1.2f;
+                        Draw("Median",j==17?palace:towerRed,start+j,0,width,2.04f,-28,root).color=roadTints[region];
+                        routeCover.Add(start+j,0,width,2.04f);
+                    }
         }
 
         void ScrollRoute(SiegeRun run,float time)
@@ -209,7 +233,7 @@ namespace RollingSiege
                 if(scenery && scenery.gameObject.activeSelf) scenery.gameObject.SetActive(false);
                 return;
             }
-            if(map!=run.Level || activePath!=run.Path) BuildMap(run.Level,run.Path);
+            Cover(run);
             if(!scenery.gameObject.activeSelf) scenery.gameObject.SetActive(true);
             scenery.localPosition=Vector3.left*(run.LegDistance-SiegeRun.ForkEnd);
             foreach(var (r,species,origin) in wildlife)

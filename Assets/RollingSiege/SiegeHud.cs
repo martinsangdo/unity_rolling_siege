@@ -10,7 +10,7 @@ namespace RollingSiege
         static readonly string[] names={"Iron guard","Bow crew","Steel plating","Blast bolts","Saw wheels","Field forge","Gold magnet","Volley"};
         static readonly string[] details={
             "Automatically smash barriers and take 8 less damage from them.",
-            "An archer aims and fires at nearby threats.",
+            "Auto-fires at nearby threats outside boss fights.",
             "Gain 35 hull and block 3 damage per hit.",
             "Bolts explode and damage nearby enemies.",
             "Take 8 less damage from small enemies.",

@@ -88,7 +88,7 @@ namespace RollingSiege
                 OnBlock(target);
                 return;
             }
-            bool pierce=bolt.piercing && bolt.previous==null;
+            bool pierce=bolt.piercing && bolt.previous==null && target.coverSize.x==0;
             if(pierce) bolt.previous=target;
             else Hide(bolt);
             if(bolt.ammo==Ammo.Fire && target.burn==0){ target.burn=3;target.nextBurn=.48f; }

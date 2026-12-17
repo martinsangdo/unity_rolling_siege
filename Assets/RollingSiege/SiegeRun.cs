@@ -91,13 +91,16 @@ namespace RollingSiege
         }
 
         public void Tick(float dt,float lateral=0,bool blocked=false)
+            =>Tick(dt,lateral,blocked,float.PositiveInfinity);
+
+        internal void Tick(float dt,float lateral,bool blocked,float travelLimit)
         {
             if(!Moving) return;
             Grace=Math.Max(0,Grace-dt);
             Reload=Math.Max(0,Reload-dt);
             Speed=Math.Min(Cruise,Speed+dt*6);
             if(State!=Phase.Road || blocked) return;
-            Distance+=Speed*dt;
+            Distance+=Math.Min(Speed*dt,travelLimit);
             if(AtFork && LegDistance>=ForkEnd)
             {
                 Path=lateral>=0 ? North : South;

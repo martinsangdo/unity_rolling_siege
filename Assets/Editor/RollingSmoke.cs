@@ -152,6 +152,16 @@ static class RollingSmoke
             {
                 if(index==50?b.GateHP!=48:run.Path!=(Route)(index-50))
                     throw new System.Exception("Shortcut failed "+index);
+                if(index==50)
+                    for(int lane=-1;lane<=1;lane++) b.art.Breach(lane*2.5f);
+                if(index==50 || index==51)
+                {
+                    int piles=0;
+                    foreach(var sprite in b.art.GetComponentsInChildren<SpriteRenderer>())
+                        if(sprite.name=="Rubble" && sprite.enabled) piles++;
+                    if(piles!=(index==50?3:0))
+                        throw new System.Exception("Unexpected fortress rubble after "+shortcuts[index-50]);
+                }
                 continue;
             }
             if(run.Level!=index || run.Path!=Route.Approach) throw new System.Exception("Wrong level "+index);
