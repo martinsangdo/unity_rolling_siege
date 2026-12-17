@@ -70,6 +70,14 @@ static class RollingSmoke
         Run();
     }
 
+    [MenuItem("Tools/Rolling Siege/Test Elder Oak in Play Mode")]
+    static void TestElderOak()
+    {
+        if(!EditorApplication.isPlaying) return;
+        var battle=Object.FindAnyObjectByType<RoadBattle>();
+        if(battle!=null) battle.TestEncounter(0);
+    }
+
     public static void BossTests()
     {
         SessionState.SetBool("RollingBossTests",true);

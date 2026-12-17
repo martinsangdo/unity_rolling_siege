@@ -20,7 +20,7 @@ namespace RollingSiege
         }
 
         internal static readonly Campaign[] Levels={
-            new("Willow Run","Umbra","Umbra",160,22,10,8,25.88f,0.38763f),
+            new("Willow Run","Elder Oak","ElderOak",368,63,14,0,82f,.48f),
             new("Hornwood","Starhorn","Starhorn",260,35,14,8,48f,0.346f),
             new("Foxglove Ford","Spelleater","Spelleater",200,19,14,8,40.78f,0.41652f),
             new("Mosslight","Shidai","Shidai",250,20,14,8,40.0f,0.3136f),

@@ -76,7 +76,7 @@ namespace RollingSiege
 
             switch(Campaign.Levels[Run.Level].atlas)
             {
-                case "Umbra":
+                case "ElderOak":
                     abilityHint="Leave the red lane";
                     Lock(lane);
                     if(fire) Row(lane,Enemy.Bomb);

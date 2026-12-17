@@ -24,8 +24,19 @@ namespace RollingSiege
                 }
             }
 
-            internal Sprite Frame(float age,float cycle,bool retreat,float duration)
+            internal Sprite Frame(float age,float cycle,bool retreat,float duration,int round,float windup)
             {
+                if(level.atlas=="ElderOak")
+                {
+                    // Retiming each swing keeps its impact on the lane bomb release.
+                    int clip=round%3;
+                    int impact=clip==0?15:clip==1?9:12;
+                    int count=level.attack/3;
+                    if(cycle>=duration) return frames[level.attack+(int)(age*8.4f)%level.idle];
+                    float frame=cycle<windup ? impact*cycle/windup
+                        : impact+(count-impact)*(cycle-windup)/(duration-windup);
+                    return frames[clip*count+Mathf.Min(count-1,(int)frame)];
+                }
                 if(retreat) return frames[level.attack+level.idle+(int)(age*12)%level.run];
                 int index=(int)(cycle*Mathf.Max(18,level.attack/duration));
                 return frames[index<level.attack?index:level.attack+(int)(age*12)%level.idle];

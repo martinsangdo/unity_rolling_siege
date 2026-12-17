@@ -77,6 +77,7 @@ namespace RollingSiege
             flame=Row(fire,128,128,7);
             blast=Row(explosion,192,192,9);
             gear=new[]{missile,bow[0],crew[0],bomb,wheel,worker[0],coin,missile};
+            BuildWayside();
             Landscape();
             BuildRoutes();
             Vehicle();
@@ -119,8 +120,16 @@ namespace RollingSiege
             {
                 int side=i%2==0?-1:1;
                 float size=2.35f+.53f*Mathf.Sin(i*57);
-                var r=Draw("Pines",pine,0,side*(4.66f+.22f*Mathf.Cos(i*9)),size,size,-60+i%5);
-                pines.Add(r);
+                Sprite detail=(i*7%13) switch
+                {
+                    0 or 4=>flowers, 2=>rabbit, 6=>fox, 7 or 9=>oak, _=>pine
+                };
+                bool small=detail!=pine && detail!=oak;
+                float w=small?.92f:detail==oak?1.85f:size;
+                var r=Draw("Wayside",detail,0,side*(4.66f+.22f*Mathf.Cos(i*9)),w,
+                    small?.62f:w,-60+i%5);
+                r.flipX=i%4<2;
+                waysideProps.Add((r,detail,r.transform.localPosition.y));
             }
             home=Draw("Home",keep,-8.6f,.1f,4,3.2f,-40).transform;
             for(int i=0;i<6;i++)
@@ -147,7 +156,7 @@ namespace RollingSiege
             }
         }
 
-        readonly List<SpriteRenderer> pines=new();
+        readonly List<(SpriteRenderer renderer,Sprite species,float y)> waysideProps=new();
         Transform home;
         void Vehicle()
         {
@@ -211,10 +220,15 @@ namespace RollingSiege
         {
             ScrollRoute(run,time);
             foreach(var r in strips) r.transform.localPosition=new Vector3(-Mathf.Repeat(road,r.transform.localScale.x*r.sprite.bounds.size.x),r.transform.localPosition.y,0);
-            for(int i=0;i<pines.Count;i++)
+            for(int i=0;i<2;i++) bridges[i].position=new Vector2(Mathf.Repeat(46+i*74-road,160)-12,0);
+            for(int i=0;i<waysideProps.Count;i++)
             {
-                var t=pines[i].transform;
-                t.localPosition=new Vector3(Mathf.Repeat(i/2*1.25f-road,25)-12.5f,t.localPosition.y,0);
+                var (r,species,y)=waysideProps[i];
+                var origin=new Vector3(Mathf.Repeat(i/2*1.25f-road,25)-12.5f,y,0);
+                AnimateAnimal(r,species,origin,time+i*.73f);
+                float x=r.transform.position.x;
+                r.enabled=Mathf.Abs(x-bridges[0].position.x)>2.3f &&
+                    Mathf.Abs(x-bridges[1].position.x)>2.3f;
             }
             fork.gameObject.SetActive(run.AtFork);
             fork.localPosition=new Vector2(-5.65f+SiegeRun.ForkEnd-run.LegDistance,0);
@@ -225,7 +239,6 @@ namespace RollingSiege
                 var t=landmarks[i];
                 t.localPosition=new Vector2(Mathf.Repeat(28+i*13-road,78)-12,t.localPosition.y);
             }
-            for(int i=0;i<2;i++) bridges[i].position=new Vector2(Mathf.Repeat(46+i*74-road,160)-12,0);
             if(run.State==Phase.Camp) foreach(var r in wrecks) r.enabled=false;
             extension.gameObject.SetActive(run.Upgrades>=2);
             cart.localScale=Vector3.one*(run.State==Phase.Camp?1.68f:1+.035f*run.Upgrades);
@@ -241,6 +254,6 @@ namespace RollingSiege
             captain.color=Color.Lerp(Color.white,new Color(1,.52f,.44f),Mathf.Clamp01(run.Grace/.72f));
         }
 
-        void OnDestroy(){ ClearMap(); foreach(var s in cache) if(s) Destroy(s); Destroy(wheelTexture); Destroy(frameArt); Destroy(bowAtlas); }
+        void OnDestroy(){ ClearMap(); foreach(var s in cache) if(s) Destroy(s); Destroy(wayside); Destroy(wheelTexture); Destroy(frameArt); Destroy(bowAtlas); }
     }
 }

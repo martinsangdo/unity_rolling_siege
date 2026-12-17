@@ -71,7 +71,7 @@ namespace RollingSiege
             a.pos.x=5;
             a.pos.y=1.65f*Mathf.Sin(a.age*(.85f+Difficulty*.55f));
             Pattern(a,previous-Windup,cycle-Windup);
-            a.art.sprite=art.boss.Frame(a.age,cycle,retreating,StrikeDuration);
+            a.art.sprite=art.boss.Frame(a.age,cycle,retreating,StrikeDuration,round,Windup);
             if(shield) a.art.color=new Color(.43f,.78f,1);
             if(vulnerable) a.art.color=new Color(1,.8f,.27f);
             art.contact.enabled=true;

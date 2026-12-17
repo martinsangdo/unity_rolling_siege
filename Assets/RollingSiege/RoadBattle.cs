@@ -221,7 +221,7 @@ namespace RollingSiege
                 Sprite s;
                 switch(type)
                 {
-                    case Enemy.Champion:s=art.boss.Frame(0,0,false,StrikeDuration);w=h=s.bounds.size.x;a.hp=MiniMax;break;
+                    case Enemy.Champion:s=art.boss.Frame(0,0,false,StrikeDuration,round,Windup);w=h=s.bounds.size.x;a.hp=MiniMax;break;
                     case Enemy.Ranger:s=art.rangers[0];w=h=3;a.hp=2;break;
                     case Enemy.Sentry:s=art.sentries[0];w=h=3;a.hp=2;break;
                     case Enemy.Miner:s=art.miners[0];w=h=3;a.hp=2;break;

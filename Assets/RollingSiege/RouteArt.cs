@@ -19,6 +19,7 @@ namespace RollingSiege
             new(221,255,208,255),new(168,112,86,255),new(216,236,255,255),new(255,202,131,255),
             new(131,192,160,255),new(126,76,82,255),new(172,137,212,255),new(104,112,149,255),
             new(180,210,253,255),new(230,238,255,255)};
+        readonly List<(SpriteRenderer renderer,Sprite species,Vector3 origin)> wildlife=new();
         readonly List<SpriteRenderer> torches=new();
         static Texture2D Sheet(string name)=>Resources.Load<Texture2D>("Routes/"+name);
 
@@ -57,7 +58,23 @@ namespace RollingSiege
                 Destroy(routeStrip.texture);
                 Destroy(routeStrip);
             }
+            wildlife.Clear();
             torches.Clear();
+        }
+
+        // Sample at the ribbon texture's pixel spacing, including the sloped road edges.
+        static bool ClearBank(int style,int level,int side,float x,float width,float innerEdge)
+        {
+            float radius=style==0?1.495f:style==1?1.06f:1.25f;
+            int reach=Mathf.CeilToInt(width*12)+1;
+            for(int k=-reach;k<=reach;k++)
+            {
+                float u=x+k/24f;
+                float center=Bend(style,u,level)*(style==2?1:side);
+                float edge=center+radius/Mathf.Cos(Angle(style,u,level)*Mathf.Deg2Rad);
+                if(edge+.05f>=innerEdge) return false;
+            }
+            return true;
         }
 
         void BuildMap(int level,Route path)
@@ -78,12 +95,13 @@ namespace RollingSiege
                 r.color=tint;
             }
             bool green=region==0 || region==4;
+            const float bankCenter=4.95f,bankWidth=2.55f;
             bool river=green || region==6 || region==8;
             Color tint=Color.Lerp(ground[region],roadTints[region],.028f*(level%5));
             Band(green?grass:paving,0,14,-39,tint);
             for(int side=-1;side<=1;side+=2)
             {
-                Band(river?stream:rampart,side*4.95f,2.55f,-38,river?roadTints[region]:tint);
+                Band(river?stream:rampart,side*bankCenter,bankWidth,-38,river?roadTints[region]:tint);
                 for(int j=0;j<78;j++)
                 {
                     float x=-14+2*j+(side>0?1:0);
@@ -94,50 +112,85 @@ namespace RollingSiege
                     {
                         Draw("Landmark",sprite,x,y+side*offset,w,h,-32+j%2,root).color=color;
                     }
+                    void Wildlife(Sprite species,float center,float w,float h)
+                    {
+                        var r=Draw("Wildlife",species,x,center,w,h,-32,root);
+                        wildlife.Add((r,species,r.transform.localPosition));
+                    }
                     Color stone=roadTints[region];
                     switch(region)
                     {
                         case 0:
-                            Place(pineBlock,3.6f,3.6f,Color.white);
-                            if(pick<6) Place(pick<3?fern:mushroom,.62f,.6f,Color.white,-.94f);
+                        case 4:
+                        case 6:
+                            // Give each bank slot one subject. Ducks stay in the stream.
+                            if(region==4 && j%6==level%5) Place(house,2.9f,2.6f,stone);
+                            else if(pick==0)
+                                Wildlife(duck,side*4.55f,.93f,.66f);
+                            else if(pick<=5)
+                            {
+                                Sprite detail=pick switch
+                                {
+                                    1=>rabbit, 2=>fox, 3=>region==4?reeds:mushroom,
+                                    4=>region==4?fern:flowers, _=>region==6?mineral:flowers
+                                };
+                                float height=detail==fox?.55f:.6f;
+                                float bank=bankCenter-bankWidth/2-height/2-.15f;
+                                float width=height*detail.rect.width/detail.rect.height;
+                                if(detail==rabbit || detail==fox)
+                                {
+                                    if(ClearBank(style,level,side,x,width+2*Patrol,bank-height/2-HopHeight))
+                                        Wildlife(detail,side*bank,width,height);
+                                }
+                                else if(ClearBank(style,level,side,x,width,bank-height/2))
+                                    Draw("Bank",detail,x,side*bank,width,height,-32,root).flipX=j%2==0;
+                            }
+                            else
+                            {
+                                bool broad=pick==6 || pick==7;
+                                float size=broad?2.05f:pick==8?2.65f:2.8f;
+                                Color leaves=region==6?new Color(.85f,.55f,1):
+                                    region==4?new Color(.45f,.74f,.73f):Color.white;
+                                Place(broad?oak:pineBlock,size,size,leaves);
+                            }
                             break;
                         case 1:
-                            Place(rock,1.65f,1.3f,stone);
                             if(j%5==level%5) Place(mine,4,2.67f,Color.white);
-                            else if(pick<3) Place(skull,.83f,1.64f,stone);
+                            else if(pick<3) Place(mineral,1.24f,1.12f,Color.white);
+                            else if(pick==3) Place(skull,.83f,1.64f,stone);
+                            else Place(rock,1.65f,1.3f,stone);
                             break;
                         case 2:
-                            Place(pick<5?pineBlock:rock,3,2.7f,new Color(.65f,.89f,1));
                             if(j%7==level%5) Place(keep,3,2.65f,stone);
+                            else if(pick==0) Wildlife(rabbit,y,.77f,.72f);
+                            else if(pick<3) Place(mineral,1.4f,1.25f,Color.white);
+                            else Place(pick<7?pineBlock:rock,3,2.7f,new Color(.65f,.89f,1));
                             break;
                         case 3:
-                            if(pick<6) Place(rock,1.55f,1.2f,new Color(1,.69f,.38f));
+                            if(pick<3) Place(cactus,1.1f,1.45f,Color.white);
+                            else if(pick<6) Place(rock,1.55f,1.2f,new Color(1,.69f,.38f));
                             else Place(pick==6?skull:rubble,1.65f,1.75f,stone);
                             break;
-                        case 4:
-                            Place(pick<6?pineBlock:fern,2.7f,2.4f,new Color(.45f,.74f,.73f));
-                            if(j%6==level%5) Place(house,2.9f,2.6f,stone);
-                            break;
                         case 5:
+                            if(pick>=8) { Place(mineral,1.6f,1.4f,new Color(1,.36f,.18f)); break; }
                             Place(rock,2.4f,1.9f,new Color(.77f,.4f,.38f));
                             if(pick<5) torches.Add(Draw("Vent",flame[0],x,y,2,2,-28,root));
                             break;
-                        case 6:
-                            Place(pineBlock,3.7f,3.7f,new Color(.85f,.55f,1));
-                            if(pick<7) Place(mushroom,.98f,.92f,stone,-.91f);
-                            break;
                         case 7:
-                            Place(pick<6?rubble:skull,1.55f,1.9f,stone);
                             if(j%6==level%5) Place(towerRed,1.78f,3.5f,stone);
+                            else if(pick<4) Place(grave,1.1f,1.1f,Color.white);
+                            else Place(pick<8?rubble:skull,1.55f,1.9f,stone);
                             break;
                         case 8:
                             if(j%5==level%5) Place(keep,4.2f,3.35f,Color.white);
+                            else if(pick<3) Place(pennant,1.35f,1.6f,Color.white);
                             else Place(pick<6?house:rock,2,2.05f,stone);
                             break;
                         default:
                             if(j%6==level%5) Place(palace,5,4,Color.white);
                             else if(j%3==level%3) Place(towerRed,1.92f,3.84f,Color.white);
-                            else if(pick<5) torches.Add(Draw("Beacon",flame[0],x,y,1.65f,1.65f,-27,root));
+                            else if(pick>=5) Place(pennant,1.35f,1.6f,Color.white);
+                            else torches.Add(Draw("Beacon",flame[0],x,y,1.65f,1.65f,-27,root));
                             break;
                     }
                 }
@@ -159,6 +212,8 @@ namespace RollingSiege
             if(map!=run.Level || activePath!=run.Path) BuildMap(run.Level,run.Path);
             if(!scenery.gameObject.activeSelf) scenery.gameObject.SetActive(true);
             scenery.localPosition=Vector3.left*(run.LegDistance-SiegeRun.ForkEnd);
+            foreach(var (r,species,origin) in wildlife)
+                AnimateAnimal(r,species,origin,time+origin.x*.73f+origin.y);
             foreach(var r in torches) r.sprite=flame[(int)(time*10)%flame.Length];
         }
     }

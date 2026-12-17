@@ -45,3 +45,7 @@ The [OpenDuelyst boss definitions](https://github.com/open-duelyst/duelyst/blob/
 Preview speeds and size are normalized, not final gameplay values. The sources span several pixel scales and perspectives. The art differs most in the simpler Ninja Adventure characters and the voxel-rendered creatures. No exact repeated attack-mask sequences were found across the 1,225 pairs. This does not test every other pose or animation.
 
 The [Tiny Swords license record](../Assets/TinySwords/LICENSE.txt) applies only to the specified old download.
+
+## Wayside scenery · 17 December 2026
+
+The fourteen sprite patterns (including four animal animation poses) and palette in `Assets/RollingSiege/WaysideArt.cs` (SHA-256 `604136ed3367a34d16352d1a30d0027ed149b8952289ddfd13b2bede6f017dbd`) were authored directly in this project. The source contains the complete pixel designs for the rabbit, fox, duck, wildflowers, oak, mineral, cactus, reeds, pennant and grave. No third-party artwork was imported or traced. These project originals are intended for editing, store distribution, ad-supported gameplay, screenshots, store listings, trailers and paid advertising. No external asset license or attribution applies to these patterns. This entry does not cover existing art shown alongside them.
