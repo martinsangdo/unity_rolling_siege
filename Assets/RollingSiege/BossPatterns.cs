@@ -12,13 +12,72 @@ namespace RollingSiege
             warning.enabled=true;
         }
 
+        void WarnColumn(float x,float width=1.4f)
+        {
+            column.enabled=true;
+            column.transform.position=new Vector2(x,0);
+            RoadArt.Fit(column,art.blank,width,9.3f);
+        }
+
+        Hazard ChapterAttack=>(Run.Level/5) switch
+        {
+            0=>Hazard.Seed,1=>Hazard.Return,2=>Hazard.Shard,3=>Hazard.Hook,
+            4=>Hazard.Drain,5=>Hazard.Accelerate,6=>Hazard.Seeker,7=>Hazard.Wave,
+            8=>Hazard.Split,_=>Hazard.Jam
+        };
+
+        string SpecialHint=>ChapterAttack switch
+        {
+            Hazard.Seed=>"SEED POD • Shoot the reinforcements",
+            Hazard.Return=>"BOOMERANG • Watch the return",
+            Hazard.Shard=>"FROST • Dodge the splitting shards",
+            Hazard.Hook=>"HOOK • Dodge the pull",
+            Hazard.Drain=>"LIFE DRAIN • Avoid the healing shot",
+            Hazard.Accelerate=>"ROCKET • Leave the lane early",
+            Hazard.Seeker=>"SEEKER • Keep moving",
+            Hazard.Wave=>"WAVE • Move well clear of the lane",
+            Hazard.Split=>"FRAGMENT • Watch the spreading arrows",
+            _=>"JAMMER • Dodge to keep firing"
+        };
+
+        float followX;
+        void Special(Actor boss,float before,float t)
+        {
+            abilityHint=SpecialHint;
+            boss.pos.y=mark.y;
+            if(t<0){ Telegraph(mark.y);return; }
+            if(before<0)
+            {
+                if(stages.Index==1) stages.Release();
+                Cast(Enemy.Bomb,boss.pos,Vector2.left*ShotSpeed,ChapterAttack,.55f);
+                if(stages.Enraged) Spray(boss.pos,2,4);
+            }
+            if(stages.Index<2 || t<.2f) return;
+
+            // Lock the second strike after the player starts dodging the first.
+            if(before<.2f) followX=Position.x;
+            abilityHint="CROSSFIRE • Move sideways";
+            if(t<1.25f) WarnColumn(followX);
+            else
+            {
+                if(before<1.25f)
+                {
+                    stages.Release();
+                    Cast(Enemy.Bomb,new Vector2(followX,4.35f),Vector2.down*ShotSpeed);
+                    if(stages.Enraged)
+                        Cast(Enemy.Bomb,new Vector2(followX,-4.35f),Vector2.up*ShotSpeed);
+                }
+                abilityHint="FIRE NOW";
+            }
+        }
+
         // The signed clock crosses zero at release. Crossing tests survive frame skips
         // and ice ammunition slows the whole sequence, including the warning.
         void Pattern(Actor boss,float before,float t)
         {
             bool At(float beat)=>before<beat && t>=beat;
             bool fire=At(0);
-            int side=round%2==0?1:-1;
+            int side=signatureRound%2==0?1:-1;
             float lane=mark.y;
             float speed=ShotSpeed;
             Vector2 left=Vector2.left*speed;
@@ -47,12 +106,6 @@ namespace RollingSiege
             void AimShot(Enemy kind=Enemy.Bomb,Hazard effect=Hazard.None)
             {
                 Cast(kind,origin,AimAt(origin),effect);
-            }
-            void Column(float x,float width=1.4f)
-            {
-                column.enabled=true;
-                column.transform.position=new Vector2(x,0);
-                RoadArt.Fit(column,art.blank,width,9.3f);
             }
             void Fall(float x,int sign,Hazard effect=Hazard.None)
             {
@@ -135,10 +188,10 @@ namespace RollingSiege
                     break;
                 case "Santaur":
                     abilityHint="Dodge falling ice from both sides";
-                    if(t<0) Column(mark.x);
+                    if(t<0) WarnColumn(mark.x);
                     if(fire) Fall(mark.x,side,Hazard.Ice);
                     if(At(.18f)) mark.x=Position.x;
-                    if(t>=.18f && t<.8f) Column(mark.x);
+                    if(t>=.18f && t<.8f) WarnColumn(mark.x);
                     if(At(.8f)) Fall(mark.x,-side,Hazard.Ice);
                     break;
                 case "BorealJuggernaut":
@@ -199,7 +252,7 @@ namespace RollingSiege
                     break;
                 case "Grym":
                     abilityHint="Move sideways • vertical mines";
-                    if(t<.5f) Column(mark.x);
+                    if(t<.5f) WarnColumn(mark.x);
                     if(fire) Cast(Enemy.Bomb,new Vector2(mark.x,side*3.5f),Vector2.zero,Hazard.Mine,.54f);
                     if(At(.65f)) AimShot(Enemy.Boulder);
                     break;
@@ -216,7 +269,7 @@ namespace RollingSiege
                 case "Andromeda":
                     abilityHint="Dodge the tracking constellation";
                     if(fire) Spray(origin,3,4,Enemy.Bomb,Hazard.Seeker);
-                    if(t>=.65f && t<1.35f) Column(mark.x);
+                    if(t>=.65f && t<1.35f) WarnColumn(mark.x);
                     if(At(1.35f)) Fall(mark.x,side);
                     break;
                 case "Malyk":
@@ -231,7 +284,7 @@ namespace RollingSiege
                     break;
                 case "Cindera":
                     abilityHint="Weave through the fire rain";
-                    if(t<1.14f) Column(Mathf.Clamp(mark.x+side*(Mathf.Max(0,t+.45f)*3-1.7f),-8,2));
+                    if(t<1.14f) WarnColumn(Mathf.Clamp(mark.x+side*(Mathf.Max(0,t+.45f)*3-1.7f),-8,2));
                     if(fire || At(.38f) || At(.76f) || At(1.14f))
                         Fall(Mathf.Clamp(mark.x+side*(t*3-1.7f),-8,2),1);
                     break;
@@ -340,7 +393,7 @@ namespace RollingSiege
                     break;
                 case "Faie":
                     abilityHint="Move sideways before the ice beam";
-                    if(t<0) Column(mark.x,4.6f);
+                    if(t<0) WarnColumn(mark.x,4.6f);
                     if(fire) for(int j=-1;j<=1;j++) Fall(mark.x+j*1.6f,side,Hazard.Ice);
                     if(t>=.58f && t<1.53f) Telegraph(lane);
                     if(At(1.53f)) BlastLane(lane);
@@ -348,7 +401,7 @@ namespace RollingSiege
                 case "SkyfallTyrant":
                     abilityHint="Leave the marked lane and column";
                     Lock(lane);
-                    if(t<0) Column(mark.x);
+                    if(t<0) WarnColumn(mark.x);
                     if(fire)
                     {
                         BlastLane(lane);
@@ -359,7 +412,7 @@ namespace RollingSiege
                     break;
                 case "Wujin":
                     abilityHint="Strike during the gap between lunges";
-                    Rush(lane,0,round%2==0?12.7f:8);
+                    Rush(lane,0,signatureRound%2==0?12.7f:8);
                     if(At(.7f)) Spray(origin,2,3,Enemy.Arrow,Hazard.Return);
                     vulnerable=t>1.3f && t<2;
                     if(At(2.04f)) AimShot(Enemy.Boulder);
@@ -395,7 +448,7 @@ namespace RollingSiege
                     break;
                 case "ChaosKnight":
                     bool enraged=boss.hp<=MiniMax/2;
-                    if(round%2==0)
+                    if(signatureRound%2==0)
                     {
                         abilityHint="Hit shield 3 times • dodge fan";
                         shield=t<0 && blocked<3;

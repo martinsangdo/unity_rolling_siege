@@ -68,11 +68,11 @@ namespace RollingSiege
                 int choice=i;
                 sensitivity[i]=Button(preferences,names[i],(i-1)*242,-26,225,70,Blue,()=>game.SetDrag(choice));
             }
-            Button(preferences,"REPLAY LEVEL",-183,-135,344,76,Blue,()=>BrowseLevels(Run.Level/5));
+            Button(preferences,"REPLAY LEVEL",-183,-135,344,76,Blue,()=>BrowseLevels((Run.State==Phase.Camp?Run.Garage.NextLevel:Run.Level)/SiegeRun.Legs));
             Button(preferences,"RESET GAME",183,-135,344,76,new Color32(166,53,59,255),()=>{
                 resetting=true;
                 question.text="Reset game progress?";
-                decision.text="Erase gold, upgrades, wins and loadout? This cannot be undone.";
+                decision.text="Erase campaign progress, gold, upgrades, wins and equipment?";
                 accept.GetComponentInChildren<Text>(true).text="RESET GAME";
                 preferences.gameObject.SetActive(false);
                 confirm.gameObject.SetActive(true);
@@ -81,7 +81,7 @@ namespace RollingSiege
             pageLabel=Label(levels,"Level range",0,322,724,68,36,Gold);
             Button(levels,"PREVIOUS",-465,322,206,68,Blue,()=>Page(page-1));
             Button(levels,"NEXT",465,322,206,68,Blue,()=>Page(page+1));
-            Label(levels,"Bank current loot and start with your garage equipment.",0,248,1100,44,23,Color.white);
+            Label(levels,"Replay with garage equipment. Your campaign checkpoint stays saved.",0,248,1100,44,23,Color.white);
             for(int i=0;i<5;i++)
             {
                 int slot=i;
@@ -115,8 +115,8 @@ namespace RollingSiege
             resetting=false;
             accept.GetComponentInChildren<Text>(true).text="END RUN";
             restarting=restart;
-            question.text=restart?"Restart from the beginning?":"Return to the garage?";
-            decision.text=$"Bank {Run.Loot} gold and end this run? Run upgrades will be lost.";
+            question.text=restart?"Load campaign checkpoint?":"Return to the garage?";
+            decision.text=$"Bank {Run.Unbanked} gold? Your last campaign checkpoint stays saved.";
             runMenu.gameObject.SetActive(false);
             confirm.gameObject.SetActive(true);
         }

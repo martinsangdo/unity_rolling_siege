@@ -7,7 +7,8 @@ namespace RollingSiege
     {
         readonly Button[] options=new Button[12];
         readonly Text[] traits=new Text[3];
-        Button demo;
+        Button demo,launch,advance;
+        Text chapterStatus;
         static readonly string[] optionNames={
             "Royal","Iron","Forest","Goblin","Knight","Archer","Monk","Goblin","Standard","Fire","Ice","Explosive"};
         static readonly string[] bonuses={
@@ -23,7 +24,7 @@ namespace RollingSiege
             Panel(camp,-420,314,560,5,Gold);
             Label(camp,"Rolling Siege: Ballista Rush",-420,266,550,70,38,Gold);
 
-            Label(camp,"CUSTOMIZATION GARAGE",-420,211,520,48,21,Color.white);
+            chapterStatus=Label(camp,"CUSTOMIZATION GARAGE",-420,211,520,48,21,Color.white);
             demo=Button(camp,"TEST FIRE",-420,-196,280,60,Blue,game.TestFire);
             Panel(camp,-420,-287,684,93,Ink);
             Label(camp,"Drag in any direction to dodge  •  Tap to fire\nTap MENU during a run to change equipment",-420,-287,672,88,22,Color.white);
@@ -50,8 +51,8 @@ namespace RollingSiege
             garage=Label(camp,"Garage",365,-121,770,38,21,Gold);
             buy[0]=Button(camp,"BuyHull",181,-171,358,54,Blue,()=>game.Buy(true));
             buy[1]=Button(camp,"BuyAttack",550,-171,358,54,Blue,()=>game.Buy(false));
-            Button(camp,"LEVELS",164,-256,330,76,Blue,()=>BrowseLevels(0));
-            Button(camp,"START RUN",540,-256,382,76,Gold,game.StartRun);
+            Button(camp,"LEVELS",164,-256,330,76,Blue,()=>BrowseLevels(Run.Garage.NextLevel/SiegeRun.Legs));
+            launch=Button(camp,"START RUN",540,-256,382,76,Gold,game.StartRun);
         }
 
         void DrawOption(Transform parent,int id)

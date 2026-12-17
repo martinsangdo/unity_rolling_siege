@@ -8,7 +8,7 @@ namespace RollingSiege
         internal Sprite pineBlock, rock, rampart;
         internal Sprite[] rangers, miners, guards, sentries;
         Transform scenery;
-        Sprite routeStrip, paving,grass,stream,fern,mushroom,mine,skull,towerRed,palace;
+        Sprite paving,grass,stream,fern,mushroom,mine,skull,towerRed,palace;
         int map=-1;
         Route activePath;
         static readonly Color32[] roadTints={
@@ -19,8 +19,18 @@ namespace RollingSiege
             new(221,255,208,255),new(168,112,86,255),new(216,236,255,255),new(255,202,131,255),
             new(131,192,160,255),new(126,76,82,255),new(172,137,212,255),new(104,112,149,255),
             new(180,210,253,255),new(230,238,255,255)};
-        readonly List<(SpriteRenderer renderer,Sprite species,Vector3 origin)> wildlife=new();
-        readonly List<SpriteRenderer> torches=new();
+        const int SectionLength=RoadEvents.Section;
+        sealed class Section
+        {
+            internal int index;
+            internal Transform root;
+            internal Sprite strip;
+            internal readonly RoadObstacles cover=new();
+            internal readonly List<(SpriteRenderer renderer,Sprite species,Vector3 origin)> wildlife=new();
+            internal readonly List<SpriteRenderer> torches=new();
+        }
+        readonly List<Section> sections=new();
+        int firstSection=-1,lastSection=-1;
         static Texture2D Sheet(string name)=>Resources.Load<Texture2D>("Routes/"+name);
 
         void BuildRoutes()
@@ -51,25 +61,52 @@ namespace RollingSiege
         internal RoadObstacles Cover(SiegeRun run)
         {
             if(run.Path==Route.Approach) return approachCover;
-            if(map!=run.Level || activePath!=run.Path) BuildMap(run.Level,run.Path);
+            if(map!=run.Level || activePath!=run.Path || !scenery)
+            {
+                ClearMap();
+                map=run.Level;
+                activePath=run.Path;
+                scenery=new GameObject(Campaign.Levels[map].title).transform;
+                scenery.SetParent(transform,false);
+            }
+
+            // Keep the camera and the entire projectile range inside generated terrain.
+            float x=run.LegDistance-SiegeRun.ForkEnd;
+            int first=Mathf.Max(0,Mathf.FloorToInt((x+SectionLength/2-26)/SectionLength));
+            int last=Mathf.Max(first,Mathf.FloorToInt((x+SectionLength/2+26)/SectionLength));
+            if(first==firstSection && last==lastSection) return routeCover;
+            for(int i=sections.Count-1;i>=0;i--)
+                if(sections[i].index<first || sections[i].index>last) RemoveSection(i);
+            for(int i=first;i<=last;i++)
+                if(i<firstSection || i>lastSection) sections.Add(BuildSection(map,activePath,i));
+            firstSection=first;
+            lastSection=last;
+            routeCover.Clear();
+            foreach(var section in sections) routeCover.Append(section.cover);
             return routeCover;
+        }
+
+        void RemoveSection(int index)
+        {
+            var section=sections[index];
+            section.root.gameObject.SetActive(false);
+            Destroy(section.root.gameObject);
+            Destroy(section.strip.texture);
+            Destroy(section.strip);
+            sections.RemoveAt(index);
         }
 
         void ClearMap()
         {
+            while(sections.Count>0) RemoveSection(sections.Count-1);
+            firstSection=lastSection=-1;
             if(scenery)
             {
                 scenery.gameObject.SetActive(false);
                 Destroy(scenery.gameObject);
-            }
-            if(routeStrip)
-            {
-                Destroy(routeStrip.texture);
-                Destroy(routeStrip);
+                scenery=null;
             }
             routeCover.Clear();
-            wildlife.Clear();
-            torches.Clear();
         }
 
         // Sample at the ribbon texture's pixel spacing, including the sloped road edges.
@@ -87,21 +124,21 @@ namespace RollingSiege
             return true;
         }
 
-        void BuildMap(int level,Route path)
+        Section BuildSection(int level,Route path,int index)
         {
-            ClearMap();
-            map=level;
-            activePath=path;
-            var root=scenery=new GameObject(Campaign.Levels[level].title).transform;
-            root.SetParent(transform,false);
+            var root=new GameObject("Section "+index).transform;
+            root.SetParent(scenery,false);
+            var section=new Section{index=index,root=root};
+            int centerX=index*SectionLength;
+            int start=centerX-SectionLength/2;
             int region=level/5,style=(int)path-1;
-            var rng=new System.Random(level*997+style);
+            var rng=new System.Random(level*997+style+index*7919);
             void Band(Sprite tile,float y,float h,int order,Color tint)
             {
-                var r=Draw("Ground",tile,60,y,1,1,order,root);
+                var r=Draw("Ground",tile,centerX,y,1,1,order,root);
                 r.drawMode=SpriteDrawMode.Tiled;
                 r.transform.localScale=Vector3.one*1.875f;
-                r.size=new Vector2(90,h/1.875f);
+                r.size=new Vector2(SectionLength/1.875f,h/1.875f);
                 r.color=tint;
             }
             bool green=region==0 || region==4;
@@ -112,12 +149,14 @@ namespace RollingSiege
             for(int side=-1;side<=1;side+=2)
             {
                 Band(river?stream:rampart,side*bankCenter,bankWidth,-38,river?roadTints[region]:tint);
-                for(int j=0;j<78;j++)
+                for(int j=index*SectionLength/2;j<(index+1)*SectionLength/2;j++)
                 {
-                    float x=-14+2*j+(side>0?1:0);
+                    float x=-SectionLength/2+2*j+(side>0?1:0);
                     float y=side*(4.14f+.36f*(float)rng.NextDouble())+Bend(style,x,level)*.26f;
                     if(style==2) y=side*(4.21f+.21f*(float)rng.NextDouble());
                     int pick=rng.Next(10);
+                    bool junction=RoadEvents.Junction(x,Campaign.Length(level));
+                    bool hazardLane=RoadEvents.EscapeLane(x+SiegeRun.ForkEnd,Campaign.Length(level));
                     void Place(Sprite sprite,float w,float h,Color color,float offset=0)
                     {
                         float center=y+side*offset;
@@ -126,16 +165,16 @@ namespace RollingSiege
                            sprite==oak || sprite==mineral)
                         {
                             // Leave room to enter from either fork and pass both sides of a median.
-                            float lane=x<7?4.08f:style==2?3.65f:0;
+                            float lane=junction || hazardLane?4.08f:style==2?3.65f:0;
                             center=side*Mathf.Max(side*center,lane+h/2);
-                            routeCover.Add(x,center,w,h);
+                            section.cover.Add(x,center,w,h);
                         }
                         Draw("Landmark",sprite,x,center,w,h,-32+j%2,root).color=color;
                     }
                     void Wildlife(Sprite species,float center,float w,float h)
                     {
                         var r=Draw("Wildlife",species,x,center,w,h,-32,root);
-                        wildlife.Add((r,species,r.transform.localPosition));
+                        section.wildlife.Add((r,species,r.transform.localPosition));
                     }
                     Color stone=roadTints[region];
                     switch(region)
@@ -194,7 +233,7 @@ namespace RollingSiege
                         case 5:
                             if(pick>=8) { Place(mineral,1.6f,1.4f,new Color(1,.36f,.18f)); break; }
                             Place(rock,2.4f,1.9f,new Color(.77f,.4f,.38f));
-                            if(pick<5) torches.Add(Draw("Vent",flame[0],x,y,2,2,-28,root));
+                            if(pick<5) section.torches.Add(Draw("Vent",flame[0],x,y,2,2,-28,root));
                             break;
                         case 7:
                             if(j%6==level%5) Place(towerRed,1.78f,3.5f,stone);
@@ -210,20 +249,20 @@ namespace RollingSiege
                             if(j%6==level%5) Place(palace,5,4,Color.white);
                             else if(j%3==level%3) Place(towerRed,1.92f,3.84f,Color.white);
                             else if(pick>=5) Place(pennant,1.35f,1.6f,Color.white);
-                            else torches.Add(Draw("Beacon",flame[0],x,y,1.65f,1.65f,-27,root));
+                            else section.torches.Add(Draw("Beacon",flame[0],x,y,1.65f,1.65f,-27,root));
                             break;
                     }
                 }
             }
-            Ribbon(style,root,level);
-            if(style==2)
-                foreach(int start in new[]{0,52})
-                    for(int j=11;j<=23;j+=3)
-                    {
-                        float width=j==17?3:1.2f;
-                        Draw("Median",j==17?palace:towerRed,start+j,0,width,2.04f,-28,root).color=roadTints[region];
-                        routeCover.Add(start+j,0,width,2.04f);
-                    }
+            section.strip=Ribbon(style,root,level,start);
+            if(style==2 && HasMedian(level,centerX))
+                for(int j=11;j<=23;j+=3)
+                {
+                    float width=j==17?3:1.2f;
+                    Draw("Median",j==17?palace:towerRed,centerX+j,0,width,2.04f,-28,root).color=roadTints[region];
+                    section.cover.Add(centerX+j,0,width,2.04f);
+                }
+            return section;
         }
 
         void ScrollRoute(SiegeRun run,float time)
@@ -236,9 +275,12 @@ namespace RollingSiege
             Cover(run);
             if(!scenery.gameObject.activeSelf) scenery.gameObject.SetActive(true);
             scenery.localPosition=Vector3.left*(run.LegDistance-SiegeRun.ForkEnd);
-            foreach(var (r,species,origin) in wildlife)
-                AnimateAnimal(r,species,origin,time+origin.x*.73f+origin.y);
-            foreach(var r in torches) r.sprite=flame[(int)(time*10)%flame.Length];
+            foreach(var section in sections)
+            {
+                foreach(var (r,species,origin) in section.wildlife)
+                    AnimateAnimal(r,species,origin,time+origin.x*.73f+origin.y);
+                foreach(var r in section.torches) r.sprite=flame[(int)(time*10)%flame.Length];
+            }
         }
     }
 }

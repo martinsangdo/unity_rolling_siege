@@ -15,6 +15,14 @@ namespace RollingSiege
     public class Garage
     {
         public int gold, armour, attack, wins;
+        // Old garage saves have no checkpoint and start in the first chapter.
+        public int clearedChapters;
+        public Gear[] chapterParts, workshop;
+        public int Stage=>chapterParts?.Length??0;
+        public bool AtWorkshop=>workshop?.Length==3;
+        public bool Complete=>clearedChapters>=Campaign.Levels.Length/SiegeRun.Legs;
+        public int NextLevel=>Math.Min(Campaign.Levels.Length-1,clearedChapters*SiegeRun.Legs+Stage);
+
         public Machine machine;
         public Commander commander;
         public Ammo ammo;
@@ -42,17 +50,34 @@ namespace RollingSiege
 
     public sealed class SiegeRun
     {
-        public const int Leg=160, Legs=5, Length=Leg*Legs;
+        public const int Legs=5;
         public const float ShotInterval=.83f;
         public const float Cruise=3.8f;
-        public const int ForkStart=19, ForkEnd=36;
+        public const int ForkEnd=36, ForkStart=ForkEnd-RoadEvents.Warning;
+        int forksPassed;
+        public int ForkCount=>RoadEvents.ForkCount(LegLength);
+        public int NextFork=>RoadEvents.ForkAt(forksPassed);
+        public bool HasFork=>forksPassed<ForkCount;
+        int Choice=>Upgrades+(AtFork?forksPassed:Math.Max(0,forksPassed-1));
         public Route Path {get; private set;}
-        public Route North => (Route)(1+Upgrades%3);
-        public Route South => (Route)(1+(Upgrades+1)%3);
+        public Route North => (Route)(1+Choice%3);
+        public Route South => (Route)(1+(Choice+1)%3);
         public int Level => Math.Min(Campaign.Levels.Length-1,firstLevel+Math.Min(Upgrades,Legs-1));
-        internal int firstLevel;
-        public float LegDistance => Distance-Upgrades*Leg;
-        public bool AtFork => State==Phase.Road && Path==Route.Approach && LegDistance>=ForkStart;
+        int firstLevel;
+        public int Chapter=>firstLevel/Legs+1;
+        public bool IsReplay {get; private set;}
+        int banked;
+        public int Unbanked=>Loot-banked;
+        internal void BankLoot()
+        {
+            Garage.gold+=Unbanked;
+            banked=Loot;
+        }
+        public int LegStart {get; private set;}
+        public int LegLength=>Campaign.Length(Level);
+        public int BossDistance=>LegLength-14;
+        public float LegDistance=>Distance-LegStart;
+        public bool AtFork => State==Phase.Road && HasFork && LegDistance>=NextFork-RoadEvents.Warning;
         public int Turns {get; private set;}
         public readonly Garage Garage;
         public readonly bool[] gear=new bool[8];
@@ -76,17 +101,38 @@ namespace RollingSiege
 
         public void Start()
         {
-            if(State!=Phase.Camp) return;
-            MaxHp=Hp=Garage.Hull;
-            State=Phase.Road;
+            if(State!=Phase.Camp || Garage.Complete) return;
+            firstLevel=Garage.clearedChapters*Legs;
+            if(Garage.chapterParts!=null)
+                foreach(var part in Garage.chapterParts) gear[(int)part]=true;
+            StartStage(Garage.Stage,Route.Approach);
+            if(Garage.AtWorkshop)
+            {
+                Distance=LegStart+LegLength;
+                Array.Copy(Garage.workshop,choices,choices.Length);
+                State=Phase.Workshop;
+            }
         }
 
-        internal void StartAt(int stage,Route route)
+        internal void Replay(int level,Route route)
         {
-            Start();
+            if(State!=Phase.Camp) return;
+            IsReplay=true;
+            int stage=level<0?Legs:level%Legs;
+            firstLevel=level<0?0:level-stage;
+            StartStage(stage,route);
+        }
+
+        void StartStage(int stage,Route route)
+        {
+            MaxHp=Hp=Garage.Hull+(Has(Gear.Plates)?35:0);
+            State=Phase.Road;
             Upgrades=stage;
             Path=route;
-            Distance=stage*Leg+(route==Route.Approach?0:ForkEnd);
+            forksPassed=route==Route.Approach?0:1;
+            LegStart=0;
+            for(int i=0;i<stage;i++) LegStart+=Campaign.Length(firstLevel+i);
+            Distance=LegStart+(route==Route.Approach?0:ForkEnd);
             if(stage==Legs) State=Phase.Fortress;
         }
 
@@ -101,14 +147,15 @@ namespace RollingSiege
             Speed=Math.Min(Cruise,Speed+dt*6);
             if(State!=Phase.Road || blocked) return;
             Distance+=Math.Min(Speed*dt,travelLimit);
-            if(AtFork && LegDistance>=ForkEnd)
+            while(HasFork && LegDistance>=NextFork)
             {
                 Path=lateral>=0 ? North : South;
+                forksPassed++;
                 Turns++;
                 if(Path==Route.Grove) Heal(15);
             }
-            if(Distance<(Upgrades+1)*Leg) return;
-            Distance=(Upgrades+1)*Leg;
+            if(LegDistance<LegLength) return;
+            Distance=LegStart+LegLength;
             State=Phase.Workshop;
             int n=0;
             for(int i=0;i<gear.Length;i++) if(!gear[i]) available[n++]=(Gear)i;
@@ -117,6 +164,11 @@ namespace RollingSiege
                 int j=random.Next(n);
                 choices[i]=available[j];
                 available[j]=available[--n];
+            }
+            if(!IsReplay)
+            {
+                BankLoot();
+                Garage.workshop=(Gear[])choices.Clone();
             }
         }
 
@@ -138,7 +190,15 @@ namespace RollingSiege
             if(State!=Phase.Workshop || index<0 || index>2) return;
             Gear item=choices[index];
             gear[(int)item]=true;
+            if(!IsReplay)
+            {
+                Array.Resize(ref Garage.chapterParts,Upgrades+1);
+                Garage.chapterParts[Upgrades]=item;
+                Garage.workshop=null;
+            }
+            LegStart+=LegLength;
             Upgrades++;
+            forksPassed=0;
             Path=Route.Approach;
             if(item==Gear.Plates){ MaxHp+=35; Hp+=35; }
             Heal(22);
@@ -160,8 +220,18 @@ namespace RollingSiege
         {
             if(!Moving) return;
             State=victory?Phase.Victory:Phase.Wrecked;
-            if(victory){ Loot+=60; Garage.wins++; }
-            Garage.gold+=Loot;
+            if(victory)
+            {
+                Loot+=60;
+                Garage.wins++;
+                if(!IsReplay && Upgrades==Legs)
+                {
+                    Garage.clearedChapters++;
+                    Garage.chapterParts=null;
+                    Garage.workshop=null;
+                }
+            }
+            BankLoot();
         }
     }
 }

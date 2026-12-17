@@ -9,7 +9,7 @@ namespace RollingSiege
             None,Seeker,Return,Split,Wave,Ice,Drain,Snare,Accelerate,Orbit,Mine,Hook,Jam,Seed,Shard
         }
 
-        float ShotSpeed => 5.4f+3.2f*Difficulty;
+        float ShotSpeed => (5.4f+3.2f*Difficulty)*(stages.Enraged?1.15f:1);
 
         Actor Cast(Enemy kind,Vector2 source,Vector2 velocity,Hazard effect=Hazard.None,float delay=0)
         {

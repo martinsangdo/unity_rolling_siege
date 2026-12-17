@@ -82,6 +82,11 @@ namespace RollingSiege
         void BoltImpact(Actor bolt,Actor target)
         {
 
+            if(stages.Guarded && (target.type==Enemy.Champion || target.type==Enemy.Gate))
+            {
+                Hide(bolt);
+                return;
+            }
             if(target.type==Enemy.Champion && shield)
             {
                 Hide(bolt);

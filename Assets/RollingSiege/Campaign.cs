@@ -19,6 +19,18 @@ namespace RollingSiege
             this.pivot=pivot;
         }
 
+        // Metres, indexed by campaign level. The final stretch is reserved for the boss.
+        internal static int Length(int level)=>level switch
+        {
+            <5=>300+25*level,
+            <10=>400+25*(level-5),
+            <20=>500+15*(level-10),
+            <30=>650+15*(level-20),
+            <40=>800+20*(level-30),
+            <49=>1000+25*(level-40),
+            _=>1500
+        };
+
         internal static readonly Campaign[] Levels={
             new("Willow Run","Elder Oak","ElderOak",368,63,14,0,82f,.48f),
             new("Hornwood","Starhorn","Starhorn",260,35,14,8,48f,0.346f),

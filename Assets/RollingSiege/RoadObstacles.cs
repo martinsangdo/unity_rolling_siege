@@ -10,6 +10,7 @@ namespace RollingSiege
         const float Epsilon=.0002f;
 
         internal void Clear()=>boxes.Clear();
+        internal void Append(RoadObstacles section)=>boxes.AddRange(section.boxes);
         internal void Add(float x,float y,float width,float height)
         {
             boxes.Add((x-width/2,x+width/2,y-height/2,y+height/2));

@@ -5,6 +5,18 @@ namespace RollingSiege
     public sealed partial class RoadBattle
     {
         Actor champion;
+        internal readonly BossPhases stages=new();
+        bool special;
+        int signatureRound;
+        public int BossStage=>stages.Index;
+        public bool PhaseGuard=>stages.Guarded;
+        internal string FortressHint=>stages.Index switch
+        {
+            1=>"Move sideways out of the column",
+            2=>"Dodge the crossing cannonballs",
+            3=>"Leave the lane • watch the return shots",
+            _=>warning.enabled?"BARRAGE  •  DODGE THE RED STRIP":"Aim at the towers and fire"
+        };
         float cycle;
         bool shield;
         public int Victories {get; private set;}
@@ -15,12 +27,13 @@ namespace RollingSiege
 #if UNITY_EDITOR
         public int BossRound => round;
         public bool ColumnWarning => column.enabled;
+        public void TestFortress()=>Replay(-1,Route.Approach);
         public void TestEncounter(int index)
         {
             Camp();
             OpenMenu();
             Replay(index,(Route)(index%3+1));
-            Run.Distance=Run.Upgrades*SiegeRun.Leg+146;
+            Run.Distance=Run.LegStart+Run.BossDistance;
         }
         public SpriteRenderer ChampionRenderer => champion?.art;
 #endif
@@ -44,24 +57,45 @@ namespace RollingSiege
             art.LoadBoss(Run.Level);
             lastChallenge=Run.Upgrades;
             cycle=blockCooldown=0;
-            round=blocked=0;
+            stages.Reset();
+            special=false;
+            round=blocked=signatureRound=0;
             shield=vulnerable=retreating=false;
             mark=Position;
             champion=Spawn(Enemy.Champion,5,0);
             speaker.PlayOneShot(blast,.42f);
         }
 
+        void ChangeStage()
+        {
+            mark=Position;
+            warning.enabled=column.enabled=false;
+            shield=vulnerable=retreating=false;
+            cycle=blockCooldown=0;
+            blocked=0;
+            if(MiniActive)
+            {
+                special=true;
+                abilityHint=SpecialHint;
+            }
+            else attack=1.1f;
+            speaker.PlayOneShot(stages.Enraged?blast:chime,.42f);
+        }
+
         void ChampionMove(Actor a,float dt)
         {
             float previous=cycle;
-            cycle+=dt;
+            cycle+=dt*stages.Pace;
             blockCooldown-=dt;
-            float period=4.35f-.92f*Difficulty;
+            // Keep the full scripted timeline for late strikes, even at enrage speed.
+            float period=special?Windup+1.95f:4.35f-.92f*Difficulty;
             if(cycle>=period)
             {
                 cycle-=period;
                 previous=0;
                 round++;
+                if(!special) signatureRound++;
+                special=stages.Index>0 && !special;
                 blocked=0;
                 mark=Position;
             }
@@ -70,9 +104,11 @@ namespace RollingSiege
             a.art.flipX=true;
             a.pos.x=5;
             a.pos.y=1.65f*Mathf.Sin(a.age*(.85f+Difficulty*.55f));
-            Pattern(a,previous-Windup,cycle-Windup);
+            if(special) Special(a,previous-Windup,cycle-Windup);
+            else Pattern(a,previous-Windup,cycle-Windup);
             a.art.sprite=art.boss.Frame(a.age,cycle,retreating,StrikeDuration,round,Windup);
-            if(shield) a.art.color=new Color(.43f,.78f,1);
+            if(stages.Enraged) a.art.color=Color.Lerp(new Color(1,.4f,.26f),Color.white,Mathf.PingPong(a.age*3,1));
+            if(shield || stages.Guarded) a.art.color=new Color(.43f,.78f,1);
             if(vulnerable) a.art.color=new Color(1,.8f,.27f);
             art.contact.enabled=true;
             art.contact.transform.position=a.pos+Vector2.down*1.16f;
@@ -80,6 +116,7 @@ namespace RollingSiege
 
         void RouteMove(Actor a,float dt,Vector2 gap)
         {
+            if(a.squad){ SquadMove(a,dt); return; }
             var r=a.art;
             switch(a.type)
             {

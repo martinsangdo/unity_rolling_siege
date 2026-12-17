@@ -21,6 +21,22 @@ static class RollingTests
             run.Hurt(10);
             Check(run.MaxHp-run.Hp==(id/4%4==0?8:10),"knight armour");
         }
+        Check(Campaign.Levels.Length==50,"campaign roster");
+        int previousLength=0;
+        for(int level=0;level<Campaign.Levels.Length;level++)
+        {
+            var replay=new SiegeRun(new Garage(),level);
+            replay.Replay(level,Route.Mines);
+            Check(replay.Level==level && replay.LegDistance==SiegeRun.ForkEnd,"replay offset");
+            Check(replay.LegLength>=previousLength && replay.LegLength>=300,"route length progression");
+            previousLength=replay.LegLength;
+            replay.Distance=replay.LegStart+replay.BossDistance;
+            for(int tick=0;tick<120;tick++) replay.Tick(1f/60,0,true);
+            Check(replay.LegDistance==replay.LegLength-14 && replay.State==Phase.Road,"boss hold");
+            for(int tick=0;tick<300 && replay.Moving;tick++) replay.Tick(1f/60);
+            Check(replay.State==Phase.Workshop && replay.LegDistance==replay.LegLength,"replay finish");
+        }
+        Check(previousLength==1500,"final route");
         var garage=new Garage();
         Check(!garage.Buy(true),"no overdraft");
         for(int side=-1;side<=1;side+=2)
@@ -50,10 +66,13 @@ static class RollingTests
         r.ChangeLoadout(2);
         Check(r.Hp==hp && Math.Abs(r.Reload/garage.Interval-.5f)<.001,"preserve hull and reload");
         r.ChangeLoadout(0);
+        int forks=0;
         for(int i=0;i<5;i++)
         {
-            for(int j=0;j<4000 && r.State==RollingSiege.Phase.Road;j++) r.Tick(1f/60);
-            Check(r.State==RollingSiege.Phase.Workshop && r.Distance==(i+1)*160,"checkpoint");
+            forks+=r.ForkCount;
+            int end=r.LegStart+300+i*25;
+            for(int j=0;j<8000 && r.State==RollingSiege.Phase.Road;j++) r.Tick(1f/60);
+            Check(r.State==RollingSiege.Phase.Workshop && r.Distance==end,"checkpoint");
             var a=r.choices;
             Check(a[0]!=a[1] && a[1]!=a[2] && a[0]!=a[2],"three choices");
             foreach(var item in a) Check(!r.Has(item),"no repeat");
@@ -61,7 +80,7 @@ static class RollingTests
             r.Choose(2);
             Check(r.Upgrades==i+1,"single selection");
         }
-        Check(r.State==RollingSiege.Phase.Fortress && r.Turns==5,"boss after five forks");
+        Check(r.State==RollingSiege.Phase.Fortress && r.Turns==forks,"fortress after all intersections");
         r.End(true);
         r.End(true);
         Check(garage.gold==60 && garage.wins==1,"bank once");

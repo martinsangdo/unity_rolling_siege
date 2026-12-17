@@ -27,6 +27,7 @@ namespace RollingSiege
         Transform root,camp,work,end,play,top;
         Text bank,stats,message,health,progress,cannon,title,report,garage,gearText;
         Image healthBar,rangeBar;
+        readonly Image[] phaseMarks=new Image[BossPhases.Final];
         readonly Text[] labels=new Text[3],descriptions=new Text[3];
         readonly Image[] icons=new Image[3];
         readonly Button[] buy=new Button[2];
@@ -108,6 +109,8 @@ namespace RollingSiege
             progress.resizeTextMinSize=18;
             progress.resizeTextMaxSize=25;
             rangeBar=Meter(top,0,-20,520,Gold);
+            for(int i=0;i<phaseMarks.Length;i++)
+                phaseMarks[i]=Panel(rangeBar.transform.parent,0,0,3,14,Ink);
             bank=Label(top,"Gold",490,0,240,75,27,Gold);
             sound=Button(top,"MENU",680,0,152,66,Blue,game.OpenMenu);
             play=Panel(root,0,-412,1600,76,Ink).transform;
@@ -126,7 +129,7 @@ namespace RollingSiege
             BuildGarage();
             work=Panel(root,0,0,1310,555,Ink).transform;
             stats=Label(work,"Workshop",0,200,1240,70,35,Gold);
-            Label(work,"Choose a part for this run and restore up to 22 hull.",0,135,1230,50,23,Color.white);
+            Label(work,"Choose a chapter part and restore up to 22 hull.",0,135,1230,50,23,Color.white);
             for(int i=0;i<3;i++)
             {
                 int choice=i;
@@ -143,9 +146,9 @@ namespace RollingSiege
             end=Panel(root,0,0,870,470,Ink).transform;
             title=Label(end,"Result",0,136,830,98,54,Gold);
             report=Label(end,"Rewards",0,4,830,135,28,Color.white);
-            Button(end,"GARAGE",-190,-138,344,77,Gold,game.Camp);
-            Button(end,"LEVEL SELECT",190,-138,344,77,Blue,()=>
-                BrowseLevels((Run.Level+(Run.State==Phase.Victory?1:0))/5));
+            Button(end,"GARAGE",-280,-138,245,77,Blue,game.Camp);
+            Button(end,"LEVEL SELECT",0,-138,260,77,Blue,()=>BrowseLevels(Run.Level/SiegeRun.Legs));
+            advance=Button(end,"CONTINUE",280,-138,265,77,Gold,game.ContinueCampaign);
             BuildMenu();
         }
 
@@ -159,6 +162,14 @@ namespace RollingSiege
             RefreshMenu(home);
             var g=Run.Garage;
             if(home || game.MenuOpen) RefreshGarage(g);
+            if(home)
+            {
+                string checkpoint=g.AtWorkshop?"WORKSHOP":g.Stage==SiegeRun.Legs?"FORTRESS":$"LEVEL {g.NextLevel+1}";
+                chapterStatus.text=g.Complete?"CAMPAIGN COMPLETE  •  50 / 50":$"CHAPTER {g.clearedChapters+1} / 10  •  {checkpoint}";
+                launch.interactable=!g.Complete;
+                launch.GetComponentInChildren<Text>(true).text=g.Complete?"CAMPAIGN COMPLETE":
+                    g.NextLevel==0 && !g.AtWorkshop?"START RUN":"CONTINUE";
+            }
             garage.text=$"GARAGE     /     Hull Lv {g.armour}      •      Attack Lv {g.attack}      •      Wins {g.wins}";
             for(int i=0;i<2;i++)
             {
@@ -166,7 +177,7 @@ namespace RollingSiege
                 buy[i].interactable=cost<=g.gold;
                 buy[i].GetComponentInChildren<Text>(true).text=(i==0?"Hull +15":"Attack +1")+$"    /    {cost} gold";
             }
-            stats.text=$"WORKSHOP   •   LEVEL {Run.Level+1} / 50";
+            stats.text=$"WORKSHOP   •   LEVEL {Run.Level+1} / 50   •   "+(Run.IsReplay?"REPLAY":"SAVED");
             for(int i=0;i<3;i++)
             {
                 int id=(int)Run.choices[i];
@@ -177,7 +188,12 @@ namespace RollingSiege
             gearText.text="";
             for(int i=0;i<8;i++) if(Run.gear[i]) gearText.text+=(gearText.text.Length==0?"":"   /   ")+names[i];
             if(gearText.text.Length==0) gearText.text="Tap to fire   •   MENU for gear";
-            title.text=Run.State==Phase.Victory?"FORTRESS FALLEN":"CART WRECKED";
+            bool victory=Run.State==Phase.Victory;
+            title.text=!victory?"CART WRECKED":Run.IsReplay?"FORTRESS FALLEN":
+                g.Complete?"CAMPAIGN COMPLETE":$"CHAPTER {Run.Chapter} COMPLETE";
+            advance.interactable=!g.Complete;
+            advance.GetComponentInChildren<Text>(true).text=g.Complete?"COMPLETE":
+                Run.IsReplay?"CAMPAIGN":victory?"NEXT CHAPTER":"RETRY";
             report.text=$"{(int)Run.Distance} m     /     {Run.Kills} destroyed     /     +{Run.Loot} gold\nGarage balance     {g.gold} gold";
             gearText.resizeTextForBestFit=true;
             gearText.resizeTextMinSize=14;
@@ -208,9 +224,21 @@ namespace RollingSiege
                 signs[i].text=routes[route]+"\n"+rewards[route];
             }
             string stage=Campaign.Levels[Run.Level].title.ToUpperInvariant();
-            progress.text=home?$"{Run.Garage.machine}   /   {Run.Garage.commander}   /   {Run.Garage.ammo}":game.MiniActive?$"L{Run.Level+1}  {game.MiniName}   {game.MiniHP} / {game.MiniMax}":boss?$"FORTRESS   {game.GateHP} / 48":$"L{Run.Level+1}  {stage}    {(int)Run.LegDistance} / {SiegeRun.Leg} m";
-            rangeBar.rectTransform.localScale=new Vector3(game.MiniActive?(float)game.MiniHP/game.MiniMax:boss?game.GateHP/48f:Run.LegDistance/SiegeRun.Leg,1,1);
-            message.text=game.MiniActive?game.MiniHint:Run.AtFork?$"STEER UP OR DOWN   •   {Mathf.CeilToInt(SiegeRun.ForkEnd-Run.LegDistance)} m":game.Warning?"BARRAGE  •  DODGE THE RED STRIP":boss?"Aim at the towers and fire":"Drag in any direction to dodge";
+            string chapter=Run.IsReplay?"REPLAY":$"CH {Run.Chapter}";
+            bool fight=game.MiniActive || boss;
+            int bossMax=game.MiniActive?game.MiniMax:48;
+            for(int i=0;i<phaseMarks.Length;i++)
+            {
+                phaseMarks[i].enabled=fight;
+                if(fight) phaseMarks[i].rectTransform.anchoredPosition=
+                    new Vector2(520*(BossPhases.Threshold(bossMax,i+1)/(float)bossMax-.5f),0);
+            }
+            rangeBar.color=fight && game.PhaseGuard?Color.cyan:
+                fight && game.stages.Enraged?new Color(1,.26f,.15f):Gold;
+            progress.text=home?$"{Run.Garage.machine}   /   {Run.Garage.commander}   /   {Run.Garage.ammo}":game.MiniActive?$"L{Run.Level+1}  {game.MiniName}  {game.stages.Label}  {game.MiniHP} / {game.MiniMax}":boss?$"FORTRESS  {game.stages.Label}  {game.GateHP} / 48":$"{chapter}   L{Run.Level+1}  {stage}    {(int)Run.LegDistance} / {Run.LegLength} m";
+            rangeBar.rectTransform.localScale=new Vector3(game.MiniActive?(float)game.MiniHP/game.MiniMax:boss?game.GateHP/48f:Run.LegDistance/Run.LegLength,1,1);
+            message.text=game.MiniActive?game.MiniHint:Run.AtFork?$"STEER UP OR DOWN   •   {Mathf.CeilToInt(Run.NextFork-Run.LegDistance)} m":boss?game.FortressHint:game.RoadHint;
+            if(fight && game.PhaseGuard) message.text="SHIELD • "+message.text;
             cannon.text=Run.Reload>0?$"RELOAD   {Run.Reload:0.0}":"FIRE";
         }
     }

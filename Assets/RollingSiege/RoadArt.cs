@@ -107,11 +107,11 @@ namespace RollingSiege
             for(int i=0;i<17;i++)
             {
                 float size=Mathf.Min(1.4f,.16f+i*.15f);
-                Draw("Median",turf,i*.95f,0,1,size,-44,fork);
+                Draw("Median",turf,i*.95f,0,1,size,-26,fork);
                 if(i<5)
                     for(int sign=-1;sign<=1;sign+=2)
                     {
-                        var arrowSign=Draw("Route arrow",missile,i*1.3f,sign*(.6f+i*.36f),1.1f,.5f,-41,fork);
+                        var arrowSign=Draw("Route arrow",missile,i*1.3f,sign*(.6f+i*.36f),1.1f,.5f,-25,fork);
                         arrowSign.transform.localRotation=Quaternion.Euler(0,0,sign*18);
                     }
             }
@@ -138,7 +138,7 @@ namespace RollingSiege
                 var r=Draw("Outpost",i%3==0?house:rubble,0,side*3.96f,2.1f,i%3==0?2.85f:1.6f,-48);
                 landmarks.Add(r.transform);
                 // The six outposts repeat every 78 units on the opening road.
-                for(float x=28+i*13-12-78;x<=SiegeRun.Length+20;x+=78)
+                for(float x=28+i*13-12-78;x<=SiegeRun.ForkEnd+22;x+=78)
                     approachCover.Add(x,r.transform.localPosition.y,2.1f,i%3==0?2.85f:1.6f);
             }
             var river=Cut(water,0,0,64,64);
@@ -239,13 +239,13 @@ namespace RollingSiege
                     Mathf.Abs(x-bridges[1].position.x)>2.3f;
             }
             fork.gameObject.SetActive(run.AtFork);
-            fork.localPosition=new Vector2(-5.65f+SiegeRun.ForkEnd-run.LegDistance,0);
+            fork.localPosition=new Vector2(-5.65f+run.NextFork-run.LegDistance,0);
             for(int i=11;i<strips.Count;i++)
                 strips[i].color=Color.Lerp(strips[i].color,tones[run.Upgrades]*routeTint[(int)run.Path],Time.deltaTime*3);
             for(int i=0;i<landmarks.Count;i++)
             {
                 var t=landmarks[i];
-                t.localPosition=new Vector2(Mathf.Repeat(28+i*13-road,78)-12,t.localPosition.y);
+                t.localPosition=new Vector2(Mathf.Repeat(28+i*13-run.LegDistance,78)-12,t.localPosition.y);
             }
             extension.gameObject.SetActive(run.Upgrades>=2);
             cart.localScale=Vector3.one*(run.State==Phase.Camp?1.68f:1+.035f*run.Upgrades);

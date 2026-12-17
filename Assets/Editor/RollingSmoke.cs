@@ -42,6 +42,7 @@ static class RollingSmoke
 
     static void Capture(string name)
     {
+        if(!target) return;
         RenderTexture.active=target;
         var t=new Texture2D(target.width,target.height,TextureFormat.RGB24,false);
         t.ReadPixels(new Rect(0,0,target.width,target.height),0,0);
@@ -98,11 +99,14 @@ static class RollingSmoke
             if(!b.MiniActive || b.Run.Level!=index || b.MiniMax<hp || !hints.Add(b.MiniHint))
                 throw new System.Exception("Boss setup failed "+index+" "+b.MiniHint);
             hp=b.MiniMax;
+            int phases=0, columns=0;
             bool captured=false, columnSeen=false;
             float start=Time.time;
             while(b.MiniActive && b.Run.Moving && Time.time-start<55)
             {
-                if(b.ColumnWarning && !columnSeen)
+                phases|=1<<b.BossStage;
+                if(b.ColumnWarning && b.PhaseGuard) columns|=1<<b.BossStage;
+                if(b.ColumnWarning && b.BossStage==0 && !columnSeen)
                 {
                     columnSeen=true;
                     Capture("Column"+index);
@@ -119,9 +123,24 @@ static class RollingSmoke
             if((index==11 || index==22 || index==24 || index==27 || index==43 || index==44) && !columnSeen)
                 throw new System.Exception("Missing column warning "+b.MiniName);
             Debug.Log($"BOSS TEST {index+1} {b.MiniName} hp={b.Run.Hp} seconds={Time.time-start:0.0} rounds={b.BossRound} remaining={b.MiniHP}");
-            if(b.MiniActive || b.Victories!=1 || !b.Run.Moving || !captured)
+            if(phases!=15 || columns!=12 || b.MiniActive || b.Victories!=1 || !b.Run.Moving || !captured)
                 throw new System.Exception("Boss could not be defeated "+b.MiniName);
         }
+        b.Camp();
+        b.OpenMenu();
+        b.TestFortress();
+        int fortressPhases=0;
+        float elapsed=0;
+        while(b.Run.Moving && elapsed<55)
+        {
+            fortressPhases|=1<<b.BossStage;
+            b.Aim(((int)(elapsed/2.8f)%3-1)*2.5f);
+            b.Shoot();
+            elapsed+=Time.deltaTime;
+            yield return null;
+        }
+        if(fortressPhases!=15 || b.GateHP!=0 || b.Run.State!=RollingSiege.Phase.Victory)
+            throw new System.Exception("Fortress phases failed "+fortressPhases+" hp="+b.GateHP);
         Debug.Log("ALL BOSS TESTS PASSED");
         EditorApplication.Exit(0);
     }
@@ -165,13 +184,13 @@ static class RollingSmoke
                 continue;
             }
             if(run.Level!=index || run.Path!=Route.Approach) throw new System.Exception("Wrong level "+index);
-            float start=run.Upgrades*SiegeRun.Leg;
+            float start=run.LegStart;
             run.Distance=start+SiegeRun.ForkEnd;
             yield return null;
             run.Distance=start+65;
             yield return null;
             Capture("Map"+index);
-            run.Distance=start+146;
+            run.Distance=start+run.BossDistance;
             yield return null;
             yield return null;
             if(!b.MiniActive || !bosses.Add(b.MiniName)) throw new System.Exception("Boss failed "+index);
@@ -217,7 +236,7 @@ static class RollingSmoke
         frame=Time.frameCount;
         var b=Object.FindAnyObjectByType<RoadBattle>();
         var r=b.Run;
-        if(!target)
+        if(!target && SystemInfo.graphicsDeviceType!=UnityEngine.Rendering.GraphicsDeviceType.Null)
         {
             target=new RenderTexture(960,540,24);
             b.eye.targetTexture=target;
@@ -308,6 +327,8 @@ static class RollingSmoke
             b.Camp();
             if(b.Run.Garage.machine!=Machine.Iron || b.Run.Garage.commander!=Commander.Goblin || b.Run.Garage.ammo!=Ammo.Explosive || b.Run.Garage.armour!=1 || b.Run.Garage.gold!=saved || b.Run.Garage.wins!=1) throw new System.Exception("Save failed");
             b.StartRun();
+            if(b.Run.Level!=5 || b.Run.Upgrades!=0 || b.Run.Garage.clearedChapters!=1)
+                throw new System.Exception("Next chapter was not saved");
             b.OpenMenu();
             sent=3;
             waiting=3;
@@ -387,7 +408,7 @@ static class RollingSmoke
             Debug.Log($"ROLLING {r.State} d={r.Distance} hp={r.Hp} kills={r.Kills} breaks={b.Breaks} shots={b.Shots} gold={r.Loot}");
             Debug.Log($"BRANCHES turns={r.Turns} mask={routeMask} wave={b.LargestWave} champions={b.Victories}");
             if(!released || !reloaded) throw new System.Exception("Missing ballista animation capture");
-            if(b.Victories!=5 || bosses!=14 || captures!=14 || r.Turns!=5 || routeMask!=14 || b.LargestWave<8) throw new System.Exception("Missing route or wave");
+            if(b.Victories!=5 || bosses!=14 || captures!=14 || r.Turns!=10 || routeMask!=14 || b.LargestWave<8) throw new System.Exception("Missing route or wave");
             if(r.State!=RollingSiege.Phase.Victory || b.Breaks<3 || b.Foes==0 || r.Upgrades!=5)
                 throw new System.Exception("Drive failed");
             Click(GameObject.Find("GARAGE").GetComponent<Button>());

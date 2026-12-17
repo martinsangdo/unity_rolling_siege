@@ -62,22 +62,22 @@ namespace RollingSiege
         {
             if(!MenuOpen || level< -1 || level>=Campaign.Levels.Length) return;
             if(Run.State==Phase.Camp) Resume(); else LeaveRun(false);
-            int stage=level<0?SiegeRun.Legs:level%SiegeRun.Legs;
-            Run.firstLevel=level<0?0:level-stage;
-            Run.StartAt(stage,route);
-            road=Run.Distance;
-            spawn=road+3;
-            ResetPreview();
-            ClearField();
-            if(Run.State==Phase.Fortress) BeginFortress();
-            hud.Refresh();
+            Run.Replay(level,route);
+            EnterStage();
+        }
+
+        internal void ContinueCampaign()
+        {
+            if(!Run.Finished) return;
+            Camp();
+            StartRun();
         }
 
         public void LeaveRun(bool restart)
         {
             if(!MenuOpen || Run.State==Phase.Camp) return;
             Resume();
-            Run.Garage.gold+=Run.Loot;
+            Run.BankLoot();
             Save();
             Camp();
             if(restart) StartRun();

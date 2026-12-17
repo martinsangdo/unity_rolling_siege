@@ -23,7 +23,10 @@ namespace RollingSiege
             public Vector2 pos, velocity, coverSize;
             public int hp;
             public float age, flash, timer;
-            public bool live;
+            public bool live, squad, committed, ambusher;
+            public float lane;
+            public Vector2 aim;
+            public SpriteRenderer tell;
         }
         sealed class Effect
         {
@@ -58,6 +61,28 @@ namespace RollingSiege
         AudioSource speaker;
         AudioClip crunch,shot,blast,chime;
         SpriteRenderer warning,column;
+        readonly RoadHazards terrain=new();
+        static readonly string[] dangerNames={
+            "TANGLING ROOTS","ROCKFALL","THIN ICE","QUICKSAND","POISON POOL",
+            "LAVA VENT","CURSED RUNE","GHOST","CROSSWIND","SPIKE TRAP"};
+        static readonly string[] hitHints={
+            "ROOTS  •  Steering slowed","ROCKFALL  •  Impact","ICE  •  Low traction",
+            "QUICKSAND  •  Speed reduced","POISON  •  Hull damage","LAVA  •  Impact",
+            "CURSE  •  Cannon jammed","GHOST  •  Reload delayed","WIND  •  Countersteer","SPIKES  •  Reload delayed"};
+        internal string RoadHint
+        {
+            get
+            {
+                if(terrain.Visible)
+                {
+                    string dodge=terrain.Lane==0?"MOVE UP OR DOWN":terrain.Lane>0?"MOVE DOWN":"MOVE UP";
+                    return dangerNames[(int)terrain.Kind]+"  •  "+dodge;
+                }
+                if(ambushTime>0)
+                    return ambushLane>0?"AMBUSH ABOVE  •  MOVE DOWN":"AMBUSH BELOW  •  MOVE UP";
+                return terrain.Active?hitHints[(int)terrain.Kind]:"Drag in any direction to dodge";
+            }
+        }
         float dangerY;
         System.Random rng;
         public bool Warning => warning.enabled;
@@ -71,6 +96,9 @@ namespace RollingSiege
             seed=Application.isBatchMode ? 812 : System.Environment.TickCount;
             cam=eye;
             art.Setup();
+            ambushBand=art.Draw("Ambush lane",art.blank,0,0,6,1.65f,-19);
+            ambushArrow=art.Draw("Ambush direction",art.missile,0,0,1.45f,.68f,-18);
+            ambushArrow.flipX=true;
             speaker=gameObject.AddComponent<AudioSource>();
             ReadSettings();
             crunch=Sound(.18f,120,.48f);
@@ -143,6 +171,7 @@ namespace RollingSiege
             road=autoFire=shake=heal=aimY=0;
             spawn=7;
             gateStarted=shield=false;
+            stages.Reset();
             champion=null;
             Victories=0;
             lastChallenge=-1;
@@ -158,6 +187,9 @@ namespace RollingSiege
         {
             // Replay can start a new road without rendering a frame in camp.
             art.ClearGateRubble();
+            CancelAmbush();
+            terrain.Reset();
+            art.HideHazard();
             art.contact.enabled=false;
             chilled=0;
             foreach(var a in actors) Hide(a);
@@ -169,10 +201,18 @@ namespace RollingSiege
         public void StartRun()
         {
             if(Run.State!=Phase.Camp) return;
+            Run.Start();
+            if(Run.State!=Phase.Camp) EnterStage();
+        }
+
+        void EnterStage()
+        {
             ResetPreview();
             ClearField();
-            Run.Start();
-            art.cart.localScale=Vector3.one;
+            road=Run.Distance;
+            spawn=road+(Run.Upgrades==0 && Run.Path==Route.Approach?7:3);
+            if(Run.State==Phase.Fortress) BeginFortress();
+            art.cart.localScale=Vector3.one*(1+.035f*Run.Upgrades);
             ResetInput();
             hud.Refresh();
         }
@@ -181,6 +221,10 @@ namespace RollingSiege
         {
             if(Run.State!=Phase.Workshop) return;
             Run.Choose(index);
+            CancelAmbush();
+            terrain.Reset();
+            if(!Run.IsReplay) Save();
+            road=Run.Distance;
             if(Run.Upgrades>=2) aimX=Mathf.Max(aimX,-7.15f);
             spawn=Run.Distance+3;
             pattern=0;
@@ -192,6 +236,7 @@ namespace RollingSiege
         void BeginFortress()
         {
             ClearField();
+            stages.Reset();
             GateHP=48;
             attack=2.5f;
             for(int i=-1;i<=1;i++) Spawn(Enemy.Gate,5.6f,i*2.5f);
@@ -204,6 +249,8 @@ namespace RollingSiege
             {
                 if(a.live) continue;
                 a.live=true;
+                a.squad=a.committed=a.ambusher=false;
+                a.lane=y;
                 a.previous=null; a.frost=a.burn=0;
                 a.type=type;
                 a.hazard=Hazard.None;
@@ -262,51 +309,64 @@ namespace RollingSiege
             }
             return null;
         }
-        static void Hide(Actor a){ a.live=false; a.art.enabled=false; if(a.payload) a.payload.enabled=false; }
+        static void Hide(Actor a)
+        {
+            a.live=false;
+            a.art.enabled=false;
+            if(a.payload) a.payload.enabled=false;
+            if(a.tell) a.tell.enabled=false;
+        }
 
-        // Formations leave one lane open. The safe lane rotates between waves.
         void Wave()
         {
-            int clear=rng.Next(3);
-            float gap=(clear-1)*2.3f;
-            float high=((clear+1)%3-1)*2.3f;
-            float low=((clear+2)%3-1)*2.3f;
-            int rows=Run.Upgrades>=2 ? 3 : 2;
-            if(Run.Path==Route.Citadel) rows++;
-            int formation=pattern++%3;
+            int wave=pattern++;
+            if(SquadPlan.CanAmbush(Run,wave) && !terrain.Visible && !terrain.Active)
+            {
+                BeginAmbush();
+                return;
+            }
+            var plan=new SquadPlan(Run.Path,Run.Upgrades,wave,Position.y,rng.Next(3));
+            int rows=plan.rows,barrierRow=(int)plan.shape%plan.rows;
+            float gap=plan.opening;
             int count=0;
             for(int row=0;row<rows;row++)
             {
-                float x=11.5f+row*2.25f;
-                float y=row%2==0 ? high : low;
-                float opposite=row%2==0 ? low : high;
+                float x=plan.X(row,false);
+                float y=plan.lead;
+                float opposite=plan.support;
                 Enemy front=Enemy.Torch, rear=Enemy.Torch;
                 switch(Run.Path)
                 {
                     case Route.Grove:
                         front=Enemy.Ranger;
-                        rear=row==formation%rows?Enemy.Pine:Enemy.Ranger;
+                        rear=row==barrierRow?Enemy.Pine:Enemy.Ranger;
                         break;
                     case Route.Mines:
                         front=row%2==0?Enemy.Miner:Enemy.Keg;
-                        rear=row==formation%rows?Enemy.Boulder:Enemy.Miner;
+                        rear=row==barrierRow?Enemy.Boulder:Enemy.Miner;
                         break;
                     case Route.Citadel:
-                        front=row==formation?Enemy.Rampart:Enemy.Knight;
+                        front=row==barrierRow?Enemy.Rampart:Enemy.Knight;
                         rear=row%2==0?Enemy.Sentry:Enemy.Knight;
                         break;
                     default:
-                        rear=formation==0 ? Enemy.Keg : Enemy.Fence;
+                        rear=plan.shape==Formation.Ranks ? Enemy.Keg : Enemy.Fence;
                         break;
                 }
-                Spawn(front,x,y);
+                // Leave the entire dodge lane free of stationary defenses.
+                float rearX=plan.X(row,true);
+                if(front==Enemy.Rampart && RoadEvents.EscapeLane(Run.LegDistance+x,Run.LegLength))
+                    front=Enemy.Knight;
+                if(rear==Enemy.Pine && RoadEvents.EscapeLane(Run.LegDistance+rearX,Run.LegLength))
+                    rear=Enemy.Ranger;
+                Deploy(front,x,y,plan.Delay(row,false));
                 if(rear==Enemy.Boulder) Spawn(rear,x,opposite,-1.4f,opposite>0?-2:2);
-                else Spawn(rear,x+(formation==2?.85f:0),opposite);
+                else Deploy(rear,rearX,opposite,plan.Delay(row,true));
                 count+=2;
             }
             LargestWave=Mathf.Max(LargestWave,count);
-            if(Run.Path==Route.Grove && formation==0) Spawn(Enemy.Repair,13,gap);
-            else if(Run.Path==Route.Mines || formation==1)
+            if(Run.Path==Route.Grove && plan.shape==Formation.Ranks) Spawn(Enemy.Repair,13,gap);
+            else if(Run.Path==Route.Mines || plan.shape==Formation.Echelon)
                 for(int i=0;i<3;i++) Spawn(Enemy.Gold,11.5f+i*1.2f,gap);
         }
 
@@ -337,7 +397,7 @@ namespace RollingSiege
             return defenses.Travel(position.x,position.y,allowed,vertical,Run.Upgrades);
         }
 
-        float MapOffset=>Run.Path==Route.Approach?Run.Distance:Run.LegDistance-SiegeRun.ForkEnd;
+        float MapOffset=>Run.LegDistance-(Run.Path==Route.Approach?0:SiegeRun.ForkEnd);
 
         bool Covered(Vector2 from,Vector2 to,float scroll=0)
         {
@@ -348,7 +408,7 @@ namespace RollingSiege
         void FollowRoute()
         {
             var body=art.motor;
-            if(Run.Path==Route.Approach || MiniActive)
+            if(Run.Path==Route.Approach || MiniActive || Run.AtFork)
             {
                 body.rotation=0;
                 return;
@@ -357,7 +417,7 @@ namespace RollingSiege
             float x=Run.LegDistance-SiegeRun.ForkEnd+body.position.x;
             if(i==2 && Mathf.Abs(aimY)>.35f && Time.time<manualUntil) branch=aimY>0?1:-1;
             int sign=i==2?branch:1;
-            if(Time.time>=manualUntil && finger==-2)
+            if(Time.time>=manualUntil && finger==-2 && ambushTime<=0 && !terrain.Visible && !terrain.Active)
                 aimY=Mathf.MoveTowards(aimY,sign*RoadArt.Bend(i,x+.45f,Run.Level),Time.fixedDeltaTime*6);
             body.rotation=sign*RoadArt.Angle(i,x,Run.Level)*.78f;
         }
@@ -438,8 +498,9 @@ namespace RollingSiege
             FollowRoute();
             var wanted=Vector2.ClampMagnitude((new Vector2(aimX,aimY)-m.position)*11,9);
             if(chilled>0) wanted=Vector2.ClampMagnitude(wanted,4.5f);
+            wanted.y=wanted.y*terrain.Steering+terrain.Drift;
             float dt=Time.fixedDeltaTime;
-            var velocity=Vector2.Lerp(m.linearVelocity,wanted,21*dt);
+            var velocity=Vector2.Lerp(m.linearVelocity,wanted,21*dt*terrain.Grip);
             GatherDefenses();
             float dx=Travel(m.position,velocity.x*dt,false);
             float dy=Travel(m.position+Vector2.right*dx,velocity.y*dt,true);
@@ -459,12 +520,14 @@ namespace RollingSiege
             {
                 int turns=Run.Turns;
                 GatherDefenses();
-                float limit=Travel(Position,SiegeRun.Cruise*dt,false);
+                float cruise=SiegeRun.Cruise*terrain.Throttle;
+                float limit=Travel(Position,cruise*dt,false);
                 Run.Tick(dt,Position.y,MiniActive,limit);
                 // Keep the steering target under player control while the nose is blocked.
-                if(!MiniActive && limit<Run.Speed*dt) manualUntil=Time.time+1.3f;
+                if(!MiniActive && limit<Mathf.Min(cruise,Run.Speed)*dt) manualUntil=Time.time+1.3f;
                 if(Run.Turns!=turns)
                 {
+                    CancelAmbush();
                     pattern=0;
                     branch=Position.y>=0?1:-1;
                     spawn=Run.Distance;
@@ -472,18 +535,23 @@ namespace RollingSiege
                 }
                 if(Run.State==Phase.Workshop)
                 {
+                    if(!Run.IsReplay) Save();
                     ResetInput();
                     hud.Refresh();
                     return;
                 }
                 float step=Run.Distance-road;
                 road=Run.Distance;
-                if(!gateStarted && !MiniActive && lastChallenge!=Run.Upgrades && Run.LegDistance>=146) Challenge();
-                if(!gateStarted && road>=spawn && !Run.AtFork && Run.LegDistance< SiegeRun.Leg-40)
+                if(!gateStarted && !MiniActive && lastChallenge!=Run.Upgrades && Run.LegDistance>=Run.BossDistance) Challenge();
+                // A wave starts up to 19 m ahead. Keep defenses out of the decision area.
+                bool clearFork=Run.Path==Route.Approach || !Run.HasFork ||
+                    Run.NextFork-Run.LegDistance>RoadEvents.Warning+22;
+                if(!gateStarted && road>=spawn && !Run.AtFork && clearFork && Run.LegDistance<Run.LegLength-40)
                 {
                     Wave();
                     spawn=road+(Run.Path==Route.Approach?40:Run.Path==Route.Citadel?17:14);
                 }
+                UpdateAmbush(dt);
                 if(gateStarted) Boss(dt);
                 if(Run.Garage.commander==Commander.Monk && (prayer-=dt)<=0){ Run.Heal(3); prayer=4; }
                 if(Run.Has(Gear.Forge) && (heal-=dt)<=0){ Run.Heal(4); heal=5; }
@@ -493,14 +561,24 @@ namespace RollingSiege
                     if(!Run.Moving) break;
                     if(a.live) TickActor(a,dt,step);
                 }
+                if(Run.Moving && !MiniActive && !gateStarted &&
+                   terrain.Step(Run,dt,Position.x,Position.y))
+                {
+                    shake=.08f;
+                    speaker.PlayOneShot(crunch,.22f);
+                }
                 if(Run.Finished)
                 {
+                    CancelAmbush();
                     ResetInput();
                     Save();
                     warning.enabled=column.enabled=false;
                     hud.Refresh();
                 }
             }
+            if(terrain.Visible && Run.State==Phase.Road && !MiniActive)
+                art.ShowHazard(terrain,Run.LegDistance,clock);
+            else art.HideHazard();
             art.Tick(Run,clock,road);
             hud.Tick();
         }
@@ -508,18 +586,35 @@ namespace RollingSiege
         void Boss(float dt)
         {
             attack-=dt;
-            if(!warning.enabled && attack<1.1f)
+            if(attack<=1.1f)
             {
-                dangerY=Position.y;
-                warning.enabled=true;
-                warning.transform.position=new Vector2(0,dangerY);
+                if(!warning.enabled && !column.enabled) mark=Position;
+                if(stages.Index==1) WarnColumn(mark.x);
+                else Telegraph(mark.y);
             }
-            warning.color=new Color(.89f,.09f,.05f,.31f);
             if(attack>0) return;
             warning.enabled=column.enabled=false;
-            attack=GateHP<22?1.65f:2.35f;
-            for(int i=-1;i<=1;i++)
-                Spawn(Enemy.Bomb,6,dangerY+i*.48f,-10,0);
+            stages.Release();
+            attack=2.35f/stages.Pace;
+            switch(stages.Index)
+            {
+                case 1:
+                    for(int side=-1;side<=1;side+=2)
+                        Cast(Enemy.Bomb,new Vector2(mark.x,side*4.4f),Vector2.down*(side*6));
+                    break;
+                case 2:
+                    for(int side=-1;side<=1;side+=2)
+                    {
+                        var source=new Vector2(6,side*2.5f);
+                        Cast(Enemy.Bomb,source,(mark-source).normalized*10);
+                    }
+                    break;
+                default:
+                    for(int i=-1;i<=1;i++)
+                        Cast(Enemy.Bomb,new Vector2(6,mark.y+i*.48f),Vector2.left*(stages.Enraged?12:10),
+                            stages.Enraged?Hazard.Return:Hazard.None);
+                    break;
+            }
         }
 
         static bool Target(Enemy type)=>type!=Enemy.Bolt && type!=Enemy.Gold && type!=Enemy.Repair;
@@ -565,6 +660,11 @@ namespace RollingSiege
             a.timer-=dt;
             a.flash-=dt;
             var r=a.art;
+            if(a.type==Enemy.Gate)
+            {
+                if(stages.Guarded) r.color=new Color(.43f,.78f,1);
+                else if(stages.Enraged) r.color=new Color(1,.56f,.4f);
+            }
 
             Vector2 before=a.pos;
             // Champions enter in camera space after the road stops.
@@ -670,7 +770,14 @@ namespace RollingSiege
             if(!a.live || !Run.Moving) return;
             if(a.type==Enemy.Champion && shield) return;
             if(a.type==Enemy.Champion && vulnerable) damage++;
-            if(a.type==Enemy.Gate) GateHP-=Mathf.Min(a.hp,damage);
+            if(a.type==Enemy.Champion || a.type==Enemy.Gate)
+            {
+                bool gate=a.type==Enemy.Gate;
+                damage=stages.Hit(gate?GateHP:a.hp,gate?48:MiniMax,Mathf.Min(a.hp,damage));
+                if(damage==0) return;
+                if(gate) GateHP-=damage;
+                if(stages.Guarded) ChangeStage();
+            }
             a.hp-=damage;
             a.flash=.13f;
             if(a.hp>0){ Burst(a.pos,.9f);return; }

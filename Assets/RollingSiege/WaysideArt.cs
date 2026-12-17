@@ -44,11 +44,39 @@ namespace RollingSiege
             r.transform.localPosition=origin;
         }
 
+        Sprite[] hazardSigns;
+        SpriteRenderer hazardPatch,hazardIcon;
+        readonly SpriteRenderer[] hazardEdges=new SpriteRenderer[2];
+
+        internal void HideHazard()
+        {
+            hazardPatch.enabled=hazardIcon.enabled=false;
+            foreach(var edge in hazardEdges) edge.enabled=false;
+        }
+
+        internal void ShowHazard(RoadHazards hazard,float distance,float time)
+        {
+            float x=hazard.Site-distance,y=hazard.Lane;
+            float pulse=.5f+.5f*Mathf.Sin(time*8);
+            hazardPatch.enabled=hazardIcon.enabled=true;
+            hazardPatch.transform.localPosition=new Vector3(x,y,0);
+            hazardPatch.color=new Color(.58f,.06f,.05f,.35f+pulse*.17f);
+            hazardIcon.sprite=hazardSigns[(int)hazard.Kind];
+            hazardIcon.transform.localPosition=new Vector3(x,y+.06f*pulse,0);
+            for(int i=0;i<2;i++)
+            {
+                var edge=hazardEdges[i];
+                edge.enabled=true;
+                edge.color=new Color(1,.5f+.35f*pulse,.13f);
+                edge.transform.localPosition=new Vector3(x,y+(i==0?-1:1)*RoadHazards.HalfHeight,0);
+            }
+        }
+
         void BuildWayside()
         {
             // Original sprites, one point-filtered atlas shared by the approach and all routes.
-            wayside=new Texture2D(448,32,TextureFormat.RGBA32,false){filterMode=FilterMode.Point};
-            wayside.SetPixels32(new Color32[448*32]);
+            wayside=new Texture2D(768,32,TextureFormat.RGBA32,false){filterMode=FilterMode.Point};
+            wayside.SetPixels32(new Color32[768*32]);
             int slot=0;
             Sprite Stamp(params string[] rows)
             {
@@ -123,7 +151,25 @@ namespace RollingSiege
                 ".......gggg","......glvggg","......glg#gg","......gggggyyy",
                 ".......wwwgyy","wwsssssbbrg",".swwwwssbbw","..ssssswww",
                 ".iaaaaaaaai..i","aa..iiiii..aa");
+            // Original warning art in TerrainHazard order. Each cell is 16 by 12.
+            hazardSigns=new[]{
+                Stamp("...v......v.....","..lv..v..vl..v..","..gl.vl..lg.vl..",".vgglg..tgglg...",".glbgt.tbblg..v.","..gbtbttbbg.vlg.","...bbttbtbbglg..","..ttbbbtbbbbb...",".tb..btb..btbb..","bb..tb.b...b.bbb","...bb..bb..bb...","..b.....b....b.."),
+                Stamp("..s......s......","..d...s..d...s..","......d......d..","...####...##....","..#sssd#.#ws#...",".#sssddd##sd#...",".#ssdddd#dd#....",".#sdddd##..###..","..#ddd##..#ssd#.","...###...#sddd#.","..##...#..####..","................"),
+                Stamp(".......w........","....i..i..w.....",".i..wi.i.iw..i..","..iw.iwiwi.wi...","...iw.iii.wi....","wwiiiiwwwiiiiiww","...ai.iii.ia....","..iw.iwiwi.wi...",".a..wi.i.iw..a..","....i..i..a.....",".......i........",".......a........"),
+                Stamp("................","....yyyyyyyy....","..yyttttttttyy..",".yttbbbbbbtttty.","ytbbtyyyyyyttbby","ytbyttbbbbtyytby",".tbytb##bbttytb.","..tbbttttttybt..","...tbbbyyybbt...",".....tbbbbt.....",".......tt.......","................"),
+                Stamp("....v.....lv....","...vlv....gl....","....g..v........",".....gggggg.....","...ggvvvvvvgg...","..glv##vv##vlg..",".glvv##vv##vvlg.",".glvvvl##lvvvlg.","..ggvllvvllvgg..","..g.gvgvvgvg.g..",".g..glgllglg..g.","................"),
+                Stamp("........y.......",".......oy.......",".....o.yy.o.....","....oooyy.oo....","...rooyyyoyor...","..rooyywyyoor...","..royywwwyyor...","..rooyywwyorrr..","..#rroyyyorr##..",".##d#rooorr#dd#.","#dd##rryrr##ddd#","####..roor..####"),
+                Stamp(".......p........","....p.pwp.p.....","...p.ppwpp.p....","..p.ppdddp..p...",".p.ppdpppdp.pp..","ppwwdpwwwpdwwpp.","..pppdpppdppp...","...dppdddppl....","....dppwppd.....",".....dpwpd......","......dpd.......",".......d........"),
+                Stamp("......iiii......","....iiwwwwii....","...iwwwwwwwwi...","...iwwwwwwwwi...","..iiw##ww##wii..",".iiww##ww##wwii.","..iiwwwddwwwii..","...iawwwwwwai...","...iaaiiiiaai...","...iai.ii.iai...","..ii...ai..ai...",".......a....i..."),
+                Stamp("................","........iii.....",".......iwwwi....","..........wi....","..wwwwwwwwi.....",".............ii.","wwwwwwwwwwwwwwwi",".............ii.","...iiiiiiii.....","..........wi....",".......iwwi.....","........ii......"),
+                Stamp(".......w........","..w....w....w...","..w...iws...w...","..ws..iws..iws..",".iws..iwst.iws..",".iws..iwst.iws..",".iwsd.issd.issd.","isssd.issdisssd.","#dddd#dddd#dddd#","#tttttttttttttt#","#b#bbbbb#bbbb#b#","################")
+            };
             wayside.Apply(false,true);
+            float width=RoadHazards.HalfWidth*2;
+            hazardPatch=Draw("Hazard lane",blank,0,0,width,2*RoadHazards.HalfHeight,-22);
+            hazardIcon=Draw("Hazard sign",hazardSigns[0],0,0,2.24f,1.68f,-20);
+            for(int i=0;i<2;i++) hazardEdges[i]=Draw("Hazard edge",blank,0,0,width,.07f,-21);
+            HideHazard();
         }
     }
 }
