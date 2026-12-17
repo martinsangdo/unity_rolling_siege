@@ -49,7 +49,7 @@ namespace RollingSiege
         void PaintBolt(Actor a)
         {
             var ammo=a.ammo;
-            a.art.color=art.BoltTint(ammo);
+            a.art.color=a.charged?Color.cyan:art.BoltTint(ammo);
             if(ammo==Ammo.Standard) return;
             if(!a.payload)
             {
@@ -98,7 +98,7 @@ namespace RollingSiege
             else Hide(bolt);
             if(bolt.ammo==Ammo.Fire && target.burn==0){ target.burn=3;target.nextBurn=.48f; }
             if(bolt.ammo==Ammo.Ice) target.frost=2.5f;
-            Damage(target,Run.Power+(bolt.ammo==Ammo.Standard?1:0));
+            Damage(target,Run.Power+(bolt.ammo==Ammo.Standard?1:0)+(bolt.charged?3+Run.WeaponTier:0));
             int blastDamage=bolt.splash;
             if(blastDamage>0 && (target.type!=Enemy.Champion || target.live))
                 Explosion(bolt.pos,bolt.ammo==Ammo.Explosive?2.25f:1.55f,blastDamage);

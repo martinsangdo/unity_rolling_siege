@@ -19,7 +19,9 @@ namespace RollingSiege
             if(fade<=0) return 0;
             int variant=level%5;
             float phase=level/5*.57f;
+            // Vary the turn spacing continuously across section boundaries.
             float u=x*(.19f+.023f*variant)+phase;
+            u+=.85f*Mathf.Sin(.082f*x+phase+variant);
             float y;
             switch(variant)
             {
@@ -29,6 +31,10 @@ namespace RollingSiege
                 case 3: y=Mathf.Sin(u+.75f*Mathf.Sin(x*.12f)); break;
                 default: y=Mathf.Clamp(1.38f*Mathf.Sin(u),-1,1); break;
             }
+            // Broad meanders, switchbacks and alternating straightaways.
+            float stretch=.5f+.5f*Mathf.Cos(x*.105f+phase);
+            if(variant==1) y*=.45f+.55f*stretch;
+            if(variant==3) y=Mathf.Lerp(y,Mathf.Sin(u*.5f),stretch);
             if(i==0) return fade*1.88f*y;
             if(i==1) return fade*1.83f*Mathf.Clamp(.52f*y+.48f*(Mathf.PingPong(u+2,4)-2),-1,1);
             float local=Mathf.Repeat(x,SectionLength);

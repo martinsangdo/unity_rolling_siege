@@ -10,7 +10,7 @@ namespace RollingSiege
         internal int Index {get;private set;}
         internal bool Guarded {get;private set;}
         internal bool Enraged=>Index==Final;
-        internal float Pace=>Index switch {1=>1.07f,2=>1.16f,3=>1.3f,_=>1};
+        internal float Pace=>Index switch {1=>1.12f,2=>1.22f,3=>1.33f,_=>1};
         internal string Label=>Index switch {1=>"II",2=>"III",3=>"ENRAGED",_=>"I"};
         internal static int Threshold(int maximum,int stage)=>
             maximum*(stage switch {1=>70,2=>40,3=>15,_=>0})/100;

@@ -12,7 +12,7 @@ static class BossPhaseTests
     {
         var phases=new BossPhases();
         int[] percent={70,40,15};
-        for(int max=18;max<=54;max++)
+        for(int max=18;max<=62;max++)
         foreach(int hit in new[]{1,4,999})
         {
             phases.Reset();
@@ -37,6 +37,6 @@ static class BossPhaseTests
             }
             Check(phases.Enraged && phases.Hit(hp,max,999)==hp && !phases.Guarded);
         }
-        Console.WriteLine("Boss phase checks passed for 37 health totals and three damage sizes");
+        Console.WriteLine("Boss phase checks passed for 45 health totals and three damage sizes");
     }
 }

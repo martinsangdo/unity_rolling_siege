@@ -150,6 +150,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 8a060aee097264b90b9d6a39dd25e34b, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::RollingSiege.SiegeHud
+  studioLogo: {fileID: 2800000, guid: 5c6b107611794291849949202f6aae57, type: 3}
 --- !u!114 &503236352
 MonoBehaviour:
   m_ObjectHideFlags: 0

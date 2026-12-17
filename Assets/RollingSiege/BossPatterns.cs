@@ -50,7 +50,7 @@ namespace RollingSiege
             {
                 if(stages.Index==1) stages.Release();
                 Cast(Enemy.Bomb,boss.pos,Vector2.left*ShotSpeed,ChapterAttack,.55f);
-                if(stages.Enraged) Spray(boss.pos,2,4);
+                FireCannons();
             }
             if(stages.Index<2 || t<.2f) return;
 

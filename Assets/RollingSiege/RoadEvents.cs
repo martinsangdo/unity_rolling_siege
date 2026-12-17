@@ -77,8 +77,11 @@ namespace RollingSiege
                 Site+=RoadEvents.Section;
             Visible=Site<=run.LegLength-50 && Site-position<=15;
             if(!Visible) return false;
-            Kind=(TerrainHazard)(run.Level/SiegeRun.Legs);
             int index=(Site-RoadEvents.FirstSite)/RoadEvents.Section;
+            int region=run.Level/SiegeRun.Legs;
+            // Later maps revisit a neighbouring biome between local hazards.
+            bool border=run.Level%SiegeRun.Legs>=2 && index%3==1;
+            Kind=(TerrainHazard)(border?(region==0?1:region-1):region);
             Lane=((index+run.Level+(int)run.Path)%3-1)*1.35f;
             if(Site-position>HalfWidth || Math.Abs(carY-Lane)>HalfHeight) return false;
 

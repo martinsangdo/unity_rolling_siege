@@ -5,7 +5,10 @@ namespace RollingSiege
     public enum Phase { Camp, Road, Workshop, Fortress, Victory, Wrecked }
     public enum Route { Approach, Grove, Mines, Citadel }
     public enum Gear { Guard, Archer, Plates, Powder, Blades, Forge, Magnet, Volley }
-    public enum Enemy { Torch, Bomber, Keg, Fence, Tower, Gold, Repair, Bolt, Bomb, Gate, Pine, Boulder, Rampart, Ranger, Miner, Knight, Sentry, Arrow, Champion }
+    public enum Enemy { Torch, Bomber, Keg, Fence, Tower, Gold, Repair, Bolt, Bomb, Gate, Pine, Boulder, Rampart, Ranger, Miner, Knight, Sentry, Arrow, Champion,
+        BriarBoar, AcornSlinger, DrillMole, GeodeCrab, IceRay, TuskYak, SunScarab, DuneScorpion,
+        BogToad, SporeJelly, EmberHound, KilnWalker, JadeMantis, PrismMoth, BoneArbalist,
+        LanternWisp, StormRook, GaleSkiff, LionLancer, CrownBattery, Cannon }
 
     public enum Machine { Royal, Iron, Forest, Goblin }
     public enum Commander { Knight, Archer, Monk, Goblin }
@@ -34,7 +37,7 @@ namespace RollingSiege
             else if(id<8) commander=(Commander)(id-4);
             else ammo=(Ammo)(id-8);
         }
-        public int Hull=>120+armour*15+(machine==Machine.Iron?30:0);
+        public int Hull=>85+armour*8+(machine==Machine.Iron?30:0);
         public float Interval=>SiegeRun.ShotInterval*(machine==Machine.Forest?.8f:1)*(commander==Commander.Archer?.85f:1);
         public int BlastDamage=>(machine==Machine.Goblin?1:0)+(commander==Commander.Goblin?1:0)+(ammo==Ammo.Explosive?2:0);
         public int Cost(bool hull) => 35 + 15*(hull ? armour : attack);
@@ -88,6 +91,25 @@ namespace RollingSiege
         public bool Moving => State==Phase.Road || State==Phase.Fortress;
         public bool Finished => State==Phase.Wrecked || State==Phase.Victory;
         public bool Has(Gear item)=>gear[(int)item];
+        // Workshop progress already survives checkpoints. Scores belong to this attempt.
+        internal int WeaponTier=>Upgrades+1;
+        internal int Score {get;private set;}
+        internal int Chain {get;private set;}
+        internal int BestChain {get;private set;}
+        internal int Multiplier=>Math.Min(5,1+Chain/3);
+        internal float ChainTime {get;private set;}
+        internal const int Bounty=8;
+        internal void Award(int points,bool elite=false)
+        {
+            if(!Moving) return;
+            Chain++;
+            BestChain=Math.Max(Chain,BestChain);
+            ChainTime=3.5f;
+            Score+=points*Multiplier;
+            if(elite) Loot+=Bounty;
+        }
+        void BreakChain(){ Chain=0; ChainTime=0; }
+
         public int Power => 2+Garage.attack;
         readonly Random random;
         readonly Gear[] available=new Gear[8];
@@ -142,6 +164,7 @@ namespace RollingSiege
         internal void Tick(float dt,float lateral,bool blocked,float travelLimit)
         {
             if(!Moving) return;
+            if(ChainTime>0 && (ChainTime-=dt)<=0) BreakChain();
             Grace=Math.Max(0,Grace-dt);
             Reload=Math.Max(0,Reload-dt);
             Speed=Math.Min(Cruise,Speed+dt*6);
@@ -156,6 +179,7 @@ namespace RollingSiege
             }
             if(LegDistance<LegLength) return;
             Distance=LegStart+LegLength;
+            BreakChain();
             State=Phase.Workshop;
             int n=0;
             for(int i=0;i<gear.Length;i++) if(!gear[i]) available[n++]=(Gear)i;
@@ -207,10 +231,23 @@ namespace RollingSiege
         }
 
         public void Heal(int amount) => Hp=Math.Min(MaxHp,Hp+amount);
-        public bool Hurt(int damage)
+        internal bool ContactHit(Enemy enemy,int damage)
         {
-            if(!Moving || Grace>0) return false;
-            Hp=Math.Max(0,Hp-Math.Max(1,damage-(Has(Gear.Plates)?3:0)-(Garage.commander==Commander.Knight?2:0)));
+            bool barrier=enemy is Enemy.Tower or Enemy.Fence or Enemy.Pine or Enemy.Rampart;
+            bool fighter=WorldEnemies.Fighter(enemy);
+            int block=barrier && Has(Gear.Guard)?8:fighter && Has(Gear.Blades)?4:0;
+            return Hurt(damage,block);
+        }
+
+        public bool Hurt(int damage)=>Hurt(damage,0);
+
+        bool Hurt(int damage,int block)
+        {
+            if(!Moving || Grace>0 || damage<=0) return false;
+            block+=(Has(Gear.Plates)?3:0)+(Garage.commander==Commander.Knight?2:0);
+            // Stacking equipment cannot absorb more than half of any one hit.
+            Hp=Math.Max(0,Hp-(damage-Math.Min(block,damage/2)));
+            BreakChain();
             Grace=.72f;
             if(Hp==0) End(false);
             return true;

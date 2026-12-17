@@ -7,10 +7,19 @@ Open **Assets/Scenes/RollingSiege.unity** with Unity 6000.6.10f1, set Game view 
 | Action | Touch control |
 |---|---|
 | Dodge | Drag in any direction on the road. Lift to stay in position. |
-| Shoot | Tap the field or **Fire** |
+| Shoot | Tap the field |
+| Charge | Hold still for 0.8 seconds and release when the HUD says RELEASE! Use a second finger while steering. |
 | Pause | Tap **Menu** at the top right during a run or workshop |
 
-The cart cruises at 3.8 m/s. Drag relative to your starting touch to move across the road or pull back from projectiles. Movement is bounded to leave room for the HUD and fortress. You can tap Fire with a second finger while steering.
+The cart cruises at 3.8 m/s. Drag relative to your starting touch to move across the road or pull back from projectiles. Movement is bounded to leave room for the HUD and fortress. You can tap the field with a second finger while steering. The bar under the bolt icon fills as you reload. Android Back exits the game.
+
+### Chapter combat
+
+- The ballista starts each chapter at Mk 1. Each workshop adds one tier automatically, up to Mk 6 at the fortress. Watch for rails, forward blades, a second bow, crystals and wing bolts. Each tier adds 1 m/s to normal bolt speed. Picking a workshop part also gives its usual effect.
+- A full charge adds four to nine damage to the center bolt depending on tier, adds another 4 m/s and pierces one target. It still respects walls, shields and reload. Releasing early fires a normal volley when ready. Dragging the steering finger cancels its charge. Pausing cancels both fingers.
+- The two red-centered guns mounted on a champion can be shot even when its body is shielded. Each destroyed gun removes one supporting shot from later special attacks. The body keeps its signature attacks and phase transitions.
+- Watch for a crowned regional enemy after the first fork. At most one per level can appear, replacing a fighter in a regular wave away from junctions and active hazards. Its hull is twice normal plus two and it adds a slower follow-up bolt. Destroy it with weapons for 8 extra gold. Ramming it gives no bounty.
+- A close projectile dodge earns 50 points. A fighter is worth 100, a cannon or fortress tower 250, an elite 500 and a champion 1,000. Every third qualifying action increases the multiplier, up to 5×. Taking damage, entering a workshop or going 3.5 seconds without scoring ends the chain. Score and best chain belong to the current attempt. Only gold goes into the garage.
 
 The [pause menu](Documentation/RollingMenu.png) lets you swap equipment while preserving upgrades, progress, hull percentage and reload progress. Bolts already in flight retain their original effects. Resume to continue. Confirming Restart or Return to Garage ends the current run and banks collected gold. [Settings](Documentation/RollingSettings.png) saves sound, screen shake and drag sensitivity on this device.
 
@@ -26,7 +35,7 @@ Choose one option in each row. All 64 combinations are available immediately. Th
 | --- | --- | --- |
 | [Royal](Documentation/GarageRoyal.png) pierces one target | Knight blocks 2 damage per hit | Standard adds 1 direct damage |
 | [Iron](Documentation/GarageIron.png) adds 30 hull | Archer reduces reload time by 15% | Fire deals three additional ticks of damage |
-| [Forest](Documentation/GarageForest.png) reduces reload time by 20% | Monk heals 3 hull every 4 seconds | Ice slows enemy actions and movement for 2.5 seconds |
+| [Forest](Documentation/GarageForest.png) reduces reload time by 20% | Monk heals 2 hull every 6 seconds | Ice slows enemy actions and movement for 2.5 seconds |
 | [Goblin](Documentation/GarageGoblin.png) adds 1 blast damage | Goblin adds 1 blast damage | Explosive adds 2 blast damage and increases blast radius |
 
 Mix choices across rows. Reload modifiers multiply. Blast bonuses add together and any blast bonus enables splash damage. The Iron Marshal's shield blocks loaded bolts. The Monk uses the CC0 Tiny Swords yellow pawn with a custom healing staff. The garage uses the same vehicle and weapon animation as combat.
@@ -51,14 +60,20 @@ Routes range from 300 m in Level 1 to 1,500 m in Level 50. Each level has two to
 | [Gold Mines](Documentation/RollingMines.png) | Miners, powder kegs and bouncing rocks | Gold trails |
 | [Citadel](Documentation/RollingCitadel.png) | Barricades, charging knights and sentries | Double kill bounties |
 
+The last three maps of each chapter mix in hazards from a neighbouring region. Watch the warning above the road before choosing a lane.
+
 ### Enemy formations and ambushes
 
-Road squads use paired ranks, a staggered echelon or a pincer. Their starting lanes depend on the cart's position. Each formation leaves a gap, but moving hazards and incoming arrows can still cross it. Citadel squads leave an outside lane open where the middle may contain towers.
+Each world introduces two [regional enemies](Documentation/WorldEnemies.md) with distinct silhouettes and attacks. Their warning lines show the initial aim. Watch for delayed shots and changes of direction.
+
+The cart starts with 85 hull and gains 8 per permanent upgrade. Combined armour can block at most half of each hit. Saw wheels protect against fighter contact only. The field forge restores 2 hull every 5 seconds.
+
+Waves arrive every 10 m in Greenwood and the mines, and every 12 m in the Citadel. Road squads use paired ranks, a staggered echelon, a pincer or alternating chevrons. Their starting lanes depend on the cart's position. Each formation leaves a gap, but moving hazards and incoming arrows can still cross it. Citadel squads leave an outside lane open where the middle may contain towers.
 
 - A thin gold line marks an archer's committed shot. Move after the line appears or put solid cover between the cart and the archer. Rangers lead moving targets and sentries defend their assigned lane.
 - A wide orange line marks a knight's charge. Knights stop tracking before they rush. Miners move towards the cart within their lane before committing.
-- A pulsing orange band and arrow announce an ambush. Move to the opposite side. Greenwood sends two rangers, the mines send a powder keg and miner, and the Citadel sends a knight backed by a sentry.
-- Ambushes replace regular waves. The warning lasts 1.8 seconds in Level 1 and 1.35 seconds in Level 50. From Chapter 5 onward, a second ambush can occur on long stretches. Forks, nearby regional hazards and boss arenas suppress new ambushes.
+- A pulsing orange band and arrow announce an ambush. Move to the opposite side. Greenwood sends three rangers, the mines send a powder keg and two miners, and the Citadel sends two knights backed by a sentry.
+- Ambushes replace regular waves. The warning lasts 1.8 seconds in Level 1 and 1.35 seconds in Level 50. From Level 3 onward, a second ambush can occur on long stretches. Forks, nearby regional hazards and boss arenas suppress new ambushes.
 
 ### Regional hazards
 
@@ -115,10 +130,12 @@ With the project closed, use a graphics-capable Unity session on macOS.
 "/Applications/Unity/Hub/Editor/6000.6.10f1/Unity.app/Contents/MacOS/Unity" -batchmode -projectPath "$PWD" -executeMethod RollingSmoke.Run -logFile /tmp/roll-test.log
 ```
 
-The smoke test uses separate PlayerPrefs and accelerated time. It selects and test-fires all 64 loadouts, checks saved choices, then verifies steering release, all three route types, ten forks, five mini-boss defeats and wave size. It clicks the menu and workshop controls through the UI event system and drives the cart through its input methods. Captures are written to Library. Compile Tests/RollingTests.cs with SiegeRun.cs, Campaign.cs and RoadEvents.cs from Assets/RollingSiege as a console program to run the isolated progression tests.
+The smoke test uses separate PlayerPrefs and accelerated time. It selects and test-fires all 64 loadouts, checks saved choices, then verifies steering release, all three route types, ten forks, five mini-boss defeats and wave size. It clicks the menu and workshop controls through the UI event system and drives the cart through its input methods. Captures are written to Library. Compile Tests/RollingTests.cs with SiegeRun.cs, WorldEnemies.cs, Campaign.cs and RoadEvents.cs from Assets/RollingSiege as a console program to run the isolated progression tests.
 
-Compile `Tests/CampaignTests.cs` with the same three game files in a .NET console project with System.Text.Json to exercise all 50 checkpoints, fortress retries, legacy saves, replay isolation and rewards.
+Compile `Tests/CampaignTests.cs` with the same four game files in a .NET console project with System.Text.Json to exercise all 50 checkpoints, fortress retries, legacy saves, replay isolation and rewards.
 
-Run `Tests/RoadEventTests.cs` with those three game files to simulate both steering directions through every level and test all ten hazard effects.
+Run `Tests/RoadEventTests.cs` with those four game files to simulate both steering directions through every level and test all ten hazard effects.
 
-Run `Tests/EnemyTacticsTests.cs` with the same three game files and `EnemyTactics.cs` to test formation spacing, predictive targeting and ambush windows.
+Run `Tests/EnemyTacticsTests.cs` with the same four game files and `EnemyTactics.cs` to test formation spacing, predictive targeting and ambush windows.
+
+The Unity batch check `RollingSiege.RoadBattle.TestWorlds` also tests tapping, both charge gestures, pause cancellation, close dodges, elite bounties and destroying both cannons on each of the 50 bosses. Use an isolated project copy and omit `-quit` so Play Mode can finish.

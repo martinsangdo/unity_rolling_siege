@@ -148,7 +148,11 @@ namespace RollingSiege
             Band(green?grass:paving,0,14,-39,tint);
             for(int side=-1;side<=1;side+=2)
             {
-                Band(river?stream:rampart,side*bankCenter,bankWidth,-38,river?roadTints[region]:tint);
+                // Alternate shoreline and cliff sections in the frozen, desert and volcanic worlds.
+                bool inlet=!river && region!=9 && (index+level+(side>0?1:0))%3==0;
+                Color waterTint=region==5?new Color(1,.34f,.13f):roadTints[region];
+                Band(river || inlet?stream:rampart,side*bankCenter,bankWidth,-38,
+                    river || inlet?waterTint:tint);
                 for(int j=index*SectionLength/2;j<(index+1)*SectionLength/2;j++)
                 {
                     float x=-SectionLength/2+2*j+(side>0?1:0);

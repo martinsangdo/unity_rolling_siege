@@ -14,14 +14,14 @@ namespace RollingSiege
             public float delay;
             public Actor previous;
             public Ammo ammo;
-            public bool piercing;
+            public bool piercing,charged,grazed,eliteFired;
             public int splash;
             public SpriteRenderer payload;
             public float frost,nextBurn;
             public int burn;
             public SpriteRenderer art;
             public Vector2 pos, velocity, coverSize;
-            public int hp;
+            public int hp,attackStep;
             public float age, flash, timer;
             public bool live, squad, committed, ambusher;
             public float lane;
@@ -80,7 +80,7 @@ namespace RollingSiege
                 }
                 if(ambushTime>0)
                     return ambushLane>0?"AMBUSH ABOVE  •  MOVE DOWN":"AMBUSH BELOW  •  MOVE UP";
-                return terrain.Active?hitHints[(int)terrain.Kind]:"Drag in any direction to dodge";
+                return terrain.Active?hitHints[(int)terrain.Kind]:Run.LegDistance<7?"Drag to dodge   •   Tap to fire   •   Hold to charge":"";
             }
         }
         float dangerY;
@@ -96,6 +96,7 @@ namespace RollingSiege
             seed=Application.isBatchMode ? 812 : System.Environment.TickCount;
             cam=eye;
             art.Setup();
+            SetupCombat();
             ambushBand=art.Draw("Ambush lane",art.blank,0,0,6,1.65f,-19);
             ambushArrow=art.Draw("Ambush direction",art.missile,0,0,1.45f,.68f,-18);
             ambushArrow.flipX=true;
@@ -163,6 +164,7 @@ namespace RollingSiege
             var garage=JsonUtility.FromJson<Garage>(PlayerPrefs.GetString(saveKey,"{}"))??new Garage();
             Run=new SiegeRun(garage,seed++);
             rng=new System.Random(seed);
+            eliteLevel=-1;
             GateHP=Breaks=Shots=Foes=pattern=LargestWave=0;
             branch=1;
             manualUntil=0;
@@ -178,7 +180,7 @@ namespace RollingSiege
             ResetInput();
             art.motor.position=new Vector2(CartX,0);
             art.motor.linearVelocity=Vector2.zero;
-            prayer=4;
+            prayer=6;
             preview=null;
             hud.Refresh();
         }
@@ -186,6 +188,7 @@ namespace RollingSiege
         void ClearField()
         {
             // Replay can start a new road without rendering a frame in camp.
+            ResetAttachments();
             art.ClearGateRubble();
             CancelAmbush();
             terrain.Reset();
@@ -254,7 +257,9 @@ namespace RollingSiege
                 a.previous=null; a.frost=a.burn=0;
                 a.type=type;
                 a.hazard=Hazard.None;
+                a.charged=a.grazed=a.eliteFired=false;
                 a.delay=0;
+                a.attackStep=0;
                 if(type==Enemy.Bolt)
                 {
                     a.ammo=Run.Garage.ammo;
@@ -270,6 +275,7 @@ namespace RollingSiege
                 Sprite s;
                 switch(type)
                 {
+                    case Enemy.Cannon:s=art.cannon;w=1.32f;h=.99f;a.hp=4+Threat;break;
                     case Enemy.Champion:s=art.boss.Frame(0,0,false,StrikeDuration,round,Windup);w=h=s.bounds.size.x;a.hp=MiniMax;break;
                     case Enemy.Ranger:s=art.rangers[0];w=h=3;a.hp=2;break;
                     case Enemy.Sentry:s=art.sentries[0];w=h=3;a.hp=2;break;
@@ -288,7 +294,13 @@ namespace RollingSiege
                     case Enemy.Bolt: s=art.missile;w=.94f;h=.35f;break;
                     case Enemy.Bomb: s=art.bomb;w=h=.89f;break;
                     case Enemy.Gate: s=art.fortress;w=4.7f;h=3.52f;a.hp=16;break;
-                    default:s=art.coin;w=h=.72f;break;
+                    case Enemy.Gold:s=art.coin;w=h=.72f;break;
+                    case >=Enemy.BriarBoar and <=Enemy.CrownBattery:
+                        s=art.LocalFrame(type,0);
+                        a.hp=WorldEnemies.Health(type);
+                        w=h=a.hp==5?1.9f:1.65f;
+                        break;
+                    default:throw new System.ArgumentOutOfRangeException(nameof(type));
                 }
                 a.coverSize=type switch
                 {
@@ -309,8 +321,9 @@ namespace RollingSiege
             }
             return null;
         }
-        static void Hide(Actor a)
+        void Hide(Actor a)
         {
+            ForgetAttachment(a);
             a.live=false;
             a.art.enabled=false;
             if(a.payload) a.payload.enabled=false;
@@ -325,10 +338,12 @@ namespace RollingSiege
                 BeginAmbush();
                 return;
             }
-            var plan=new SquadPlan(Run.Path,Run.Upgrades,wave,Position.y,rng.Next(3));
+            var plan=new SquadPlan(Run.Path,Run.Level,wave,Position.y,rng.Next(3));
             int rows=plan.rows,barrierRow=(int)plan.shape%plan.rows;
             float gap=plan.opening;
             int count=0;
+            bool leadPlaced=false,supportPlaced=false;
+            bool promote=EliteWindow();
             for(int row=0;row<rows;row++)
             {
                 float x=plan.X(row,false);
@@ -339,10 +354,10 @@ namespace RollingSiege
                 {
                     case Route.Grove:
                         front=Enemy.Ranger;
-                        rear=row==barrierRow?Enemy.Pine:Enemy.Ranger;
+                        rear=row==barrierRow?Enemy.Pine:row==0?Enemy.Torch:Enemy.Ranger;
                         break;
                     case Route.Mines:
-                        front=row%2==0?Enemy.Miner:Enemy.Keg;
+                        front=row%2==0?Enemy.Miner:Enemy.Bomber;
                         rear=row==barrierRow?Enemy.Boulder:Enemy.Miner;
                         break;
                     case Route.Citadel:
@@ -350,7 +365,9 @@ namespace RollingSiege
                         rear=row%2==0?Enemy.Sentry:Enemy.Knight;
                         break;
                     default:
-                        rear=plan.shape==Formation.Ranks ? Enemy.Keg : Enemy.Fence;
+                        rear=row==0?Enemy.Torch:plan.shape==Formation.Ranks ? Enemy.Keg : Enemy.Fence;
+                        if(Run.Level>0 && row==0) front=Enemy.Ranger;
+                        if(Run.Level>=3 && row==1) rear=Enemy.Knight;
                         break;
                 }
                 // Leave the entire dodge lane free of stationary defenses.
@@ -359,9 +376,29 @@ namespace RollingSiege
                     front=Enemy.Knight;
                 if(rear==Enemy.Pine && RoadEvents.EscapeLane(Run.LegDistance+rearX,Run.LegLength))
                     rear=Enemy.Ranger;
-                Deploy(front,x,y,plan.Delay(row,false));
+                if(!leadPlaced && WorldEnemies.Fighter(front))
+                {
+                    front=WorldEnemies.Pick(Run.Level,wave,false,front);
+                    leadPlaced=true;
+                }
+                if(!supportPlaced && WorldEnemies.Fighter(rear))
+                {
+                    rear=WorldEnemies.Pick(Run.Level,wave,true,rear);
+                    supportPlaced=true;
+                }
+                var leader=Deploy(front,x,y,plan.Delay(row,false));
+                if(promote && leader!=null && WorldEnemies.IsLocal(front))
+                {
+                    Promote(leader);
+                    promote=false;
+                }
                 if(rear==Enemy.Boulder) Spawn(rear,x,opposite,-1.4f,opposite>0?-2:2);
-                else Deploy(rear,rearX,opposite,plan.Delay(row,true));
+                else
+                {
+                    float delay=plan.Delay(row,true);
+                    if(WorldEnemies.IsLocal(rear)) delay+=1.1f;
+                    Deploy(rear,rearX,opposite,delay);
+                }
                 count+=2;
             }
             LargestWave=Mathf.Max(LargestWave,count);
@@ -421,7 +458,9 @@ namespace RollingSiege
                 aimY=Mathf.MoveTowards(aimY,sign*RoadArt.Bend(i,x+.45f,Run.Level),Time.fixedDeltaTime*6);
             body.rotation=sign*RoadArt.Angle(i,x,Run.Level)*.78f;
         }
-        public void Shoot()
+        public void Shoot()=>Fire(false);
+
+        void Fire(bool charged)
         {
             if(MenuOpen || !Run.Moving || Run.Reload>0) return;
             Run.Reload=Run.Garage.Interval;
@@ -430,20 +469,47 @@ namespace RollingSiege
             Vector2 muzzle=art.LaunchPoint;
             if(Covered(Position,muzzle)) return;
             int spread=Run.Has(Gear.Volley)?2:1;
+            float speed=15+Run.Upgrades;
             for(int i=-spread;i<=spread;i++)
-                Spawn(Enemy.Bolt,muzzle.x,muzzle.y,15,i*1.65f);
+            {
+                bool special=charged && i==0;
+                var bolt=Spawn(Enemy.Bolt,muzzle.x,muzzle.y,special?speed+4:speed,i*1.65f);
+                if(!special || bolt==null) continue;
+                bolt.charged=bolt.piercing=true;
+                RoadArt.Fit(bolt.art,art.missile,1.65f,.66f);
+                speaker.PlayOneShot(chime,.4f);
+            }
         }
 
         void ResetInput()
         {
-            finger=-2;
+            chargeFinger=finger=-2;
+            dragged=false;
         }
 
         public void Pointer(int id,Vector2 p,bool down,bool up,bool cancel)
         {
             if(MenuOpen || !Run.Moving) return;
-            if(down && finger==-2 && !EventSystem.current.IsPointerOverGameObject(id))
+            if(id==chargeFinger)
             {
+                if(cancel || up)
+                {
+                    if(!cancel) Fire(Time.unscaledTime-chargeStart>=ChargeSeconds);
+                    chargeFinger=-2;
+                }
+                return;
+            }
+            if(down && !EventSystem.current.IsPointerOverGameObject(id))
+            {
+                if(finger!=-2)
+                {
+                    if(id!=finger && chargeFinger==-2)
+                    {
+                        chargeFinger=id;
+                        chargeStart=Time.unscaledTime;
+                    }
+                    return;
+                }
                 finger=id;
                 press=p;
                 dragOrigin=Position;
@@ -452,7 +518,8 @@ namespace RollingSiege
             }
             if(finger!=id) return;
             if(cancel){ finger=-2;return; }
-            if((p-press).sqrMagnitude>64) dragged=true;
+            float slop=Mathf.Max(8,cam.pixelHeight*.014f);
+            if((p-press).sqrMagnitude>slop*slop) dragged=true;
             if(dragged)
             {
                 float scale=2*cam.orthographicSize*Sensitivity/Mathf.Max(1,cam.pixelHeight);
@@ -462,14 +529,16 @@ namespace RollingSiege
                 Aim(target.y);
             }
             if(!up) return;
-            if(!dragged && Time.unscaledTime-holdTime<.25f) Shoot();
+            if(!dragged && chargeFinger==-2) Fire(Time.unscaledTime-holdTime>=ChargeSeconds);
             finger=-2;
         }
+
+        float CameraSize=>Mathf.Max(5.625f,10/cam.aspect);
 
         void LateUpdate()
         {
             if(MenuOpen || Time.frameCount==resumeFrame) return;
-            cam.orthographicSize=Mathf.Max(5.625f,10/cam.aspect);
+            cam.orthographicSize=CameraSize;
             cam.transform.position=new Vector3(0,ShakeEnabled?Mathf.Sin(clock*32)*shake*.36f:0,-10);
             if(!Run.Moving) return;
             if(Input.touchCount>0)
@@ -480,7 +549,7 @@ namespace RollingSiege
                     Pointer(t.fingerId,t.position,t.phase==TouchPhase.Began,t.phase==TouchPhase.Ended,t.phase==TouchPhase.Canceled);
                 }
             }
-            else if(finger>=0) finger=-2;
+            else if(finger>=0 || chargeFinger>=0) ResetInput();
             else Pointer(-1,Input.mousePosition,Input.GetMouseButtonDown(0),Input.GetMouseButtonUp(0),false);
             if(Input.GetKey(KeyCode.W)||Input.GetKey(KeyCode.UpArrow)) Aim(aimY+Time.deltaTime*7);
             if(Input.GetKey(KeyCode.S)||Input.GetKey(KeyCode.DownArrow)) Aim(aimY-Time.deltaTime*7);
@@ -509,12 +578,20 @@ namespace RollingSiege
 
         void Update()
         {
+#if UNITY_ANDROID && !UNITY_EDITOR
+            if(Input.GetKeyDown(KeyCode.Escape))
+            {
+                Application.Quit();
+                return;
+            }
+#endif
             if(MenuOpen) return;
             float dt=Time.deltaTime;
             clock+=dt;
             chilled=Mathf.Max(0,chilled-dt);
             shake=Mathf.Max(0,shake-1.1f*dt);
             Effects(dt);
+            noticeTime=Mathf.Max(0,noticeTime-dt);
             if(Run.State==Phase.Camp) Preview(dt);
             if(Run.Moving)
             {
@@ -549,12 +626,12 @@ namespace RollingSiege
                 if(!gateStarted && road>=spawn && !Run.AtFork && clearFork && Run.LegDistance<Run.LegLength-40)
                 {
                     Wave();
-                    spawn=road+(Run.Path==Route.Approach?40:Run.Path==Route.Citadel?17:14);
+                    spawn=road+SquadPlan.Spacing(Run.Path);
                 }
                 UpdateAmbush(dt);
                 if(gateStarted) Boss(dt);
-                if(Run.Garage.commander==Commander.Monk && (prayer-=dt)<=0){ Run.Heal(3); prayer=4; }
-                if(Run.Has(Gear.Forge) && (heal-=dt)<=0){ Run.Heal(4); heal=5; }
+                if(Run.Garage.commander==Commander.Monk && (prayer-=dt)<=0){ Run.Heal(2); prayer=6; }
+                if(Run.Has(Gear.Forge) && (heal-=dt)<=0){ Run.Heal(2); heal=5; }
                 if(!MiniActive && !gateStarted && Run.Has(Gear.Archer) && (autoFire-=dt)<=0) Assist();
                 foreach(var a in actors)
                 {
@@ -579,7 +656,8 @@ namespace RollingSiege
             if(terrain.Visible && Run.State==Phase.Road && !MiniActive)
                 art.ShowHazard(terrain,Run.LegDistance,clock);
             else art.HideHazard();
-            art.Tick(Run,clock,road);
+            art.Tick(Run,clock,road,2*CameraSize*cam.aspect);
+            art.Evolve(Run,Charge);
             hud.Tick();
         }
 
@@ -595,7 +673,7 @@ namespace RollingSiege
             if(attack>0) return;
             warning.enabled=column.enabled=false;
             stages.Release();
-            attack=2.35f/stages.Pace;
+            attack=2.05f/stages.Pace;
             switch(stages.Index)
             {
                 case 1:
@@ -660,6 +738,11 @@ namespace RollingSiege
             a.timer-=dt;
             a.flash-=dt;
             var r=a.art;
+            if(a.type==Enemy.Cannon)
+            {
+                PositionCannon(a);
+                return;
+            }
             if(a.type==Enemy.Gate)
             {
                 if(stages.Guarded) r.color=new Color(.43f,.78f,1);
@@ -671,7 +754,9 @@ namespace RollingSiege
             if(a.type!=Enemy.Champion && a.type!=Enemy.Bolt && a.type!=Enemy.Bomb && a.type!=Enemy.Arrow) a.pos.x-=step;
             a.pos+=a.velocity*dt;
             Vector2 gap=Position-a.pos;
-            RouteMove(a,dt,gap);
+            if(WorldEnemies.IsLocal(a.type)) LocalMove(a,dt);
+            else RouteMove(a,dt,gap);
+            if(a==elite) TickElite(a);
             if(a.hazard!=Hazard.None && !MoveHazard(a,dt)) return;
             if(a.type==Enemy.Bolt || a.type==Enemy.Arrow)
             {
@@ -733,6 +818,7 @@ namespace RollingSiege
             r.transform.position=a.pos;
             r.sortingOrder=a.type==Enemy.Bolt?55:15-(int)(a.pos.y*3);
             if(a.type==Enemy.Bolt || StationaryDefense(a)) return;
+            if(a.type==Enemy.Arrow || a.type==Enemy.Bomb) CheckDodge(a,before,gap);
             if(a.type==Enemy.Gold && Run.Has(Gear.Magnet) && gap.magnitude<4.6f) a.pos+=gap*dt*9;
             bool wide=a.type==Enemy.Pine || a.type==Enemy.Rampart || a.type==Enemy.Champion || a.type==Enemy.Gate || a.type==Enemy.Fence || a.type==Enemy.Tower;
             if(Mathf.Abs(gap.x)>(wide?1.65f:1.32f) || Mathf.Abs(gap.y)>(wide?1.18f:.89f)) return;
@@ -752,20 +838,18 @@ namespace RollingSiege
             }
             int hit=a.type==Enemy.Arrow?5:a.type==Enemy.Tower?15:a.type==Enemy.Keg?12:9;
             if(MiniActive) hit+=Threat;
-            if(Run.Has(Gear.Guard) && wide) hit-=8;
-            if(Run.Has(Gear.Blades) && !wide) hit-=8;
-            if(Run.Hurt(hit))
+            if(Run.ContactHit(a.type,hit))
             {
                 if(MiniActive) HazardHit(a);
                 art.motor.AddForce(Vector2.left*7,ForceMode2D.Impulse);
                 shake=.15f;
             }
             if(!Run.Moving) return;
-            if(Run.Has(Gear.Guard) || !wide) Damage(a,12);
+            if(Run.Has(Gear.Guard) || !wide) Damage(a,12,false);
             else { Scraps(a.pos); Hide(a); }
         }
 
-        void Damage(Actor a,int damage)
+        void Damage(Actor a,int damage,bool scored=true)
         {
             if(!a.live || !Run.Moving) return;
             if(a.type==Enemy.Champion && shield) return;
@@ -781,7 +865,14 @@ namespace RollingSiege
             a.hp-=damage;
             a.flash=.13f;
             if(a.hp>0){ Burst(a.pos,.9f);return; }
+            if(scored && (WorldEnemies.Fighter(a.type) || a.type is Enemy.Champion or Enemy.Cannon or Enemy.Gate))
+            {
+                Run.Award(a==elite?500:a.type==Enemy.Champion?1000:a.type is Enemy.Cannon or Enemy.Gate?250:100,a==elite);
+                if(a==elite) Notify($"+{SiegeRun.Bounty} GOLD");
+                if(a.type==Enemy.Cannon) Notify("GUN DOWN");
+            }
             Hide(a);
+            if(a.type==Enemy.Cannon){ Scraps(a.pos); Burst(a.pos,1.6f); return; }
             if(a.type==Enemy.Arrow){ Burst(a.pos,.58f);return; }
             if(a.type==Enemy.Champion)
             {
@@ -793,7 +884,7 @@ namespace RollingSiege
             }
             Run.Kills++;
             if(a.type!=Enemy.Bomb && a.type!=Enemy.Arrow) Run.Loot+=Run.Path==Route.Citadel ? 2 : 1;
-            if(a.type==Enemy.Torch || a.type==Enemy.Bomber || a.type==Enemy.Ranger || a.type==Enemy.Sentry || a.type==Enemy.Miner || a.type==Enemy.Knight || a.type==Enemy.Champion) Foes++;
+            if(WorldEnemies.Fighter(a.type) || a.type==Enemy.Champion) Foes++;
             if(a.type==Enemy.Rampart || a.type==Enemy.Pine || a.type==Enemy.Tower || a.type==Enemy.Gate || a.type==Enemy.Fence)
             {
                 Breaks++;

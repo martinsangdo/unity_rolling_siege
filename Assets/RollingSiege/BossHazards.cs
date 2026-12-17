@@ -6,10 +6,10 @@ namespace RollingSiege
     {
         enum Hazard
         {
-            None,Seeker,Return,Split,Wave,Ice,Drain,Snare,Accelerate,Orbit,Mine,Hook,Jam,Seed,Shard
+            None,Seeker,Return,Split,Wave,Ice,Drain,Snare,Accelerate,Orbit,Mine,Hook,Jam,Seed,Shard,Fork
         }
 
-        float ShotSpeed => (5.4f+3.2f*Difficulty)*(stages.Enraged?1.15f:1);
+        float ShotSpeed => (6.4f+2.7f*Difficulty)*(stages.Enraged?1.15f:1);
 
         Actor Cast(Enemy kind,Vector2 source,Vector2 velocity,Hazard effect=Hazard.None,float delay=0)
         {
@@ -76,6 +76,14 @@ namespace RollingSiege
                         a.hazard=Hazard.None;
                     }
                     break;
+                case Hazard.Fork:
+                    a.art.color=Color.cyan;
+                    if(age<a.delay) break;
+                    var fork=a.pos;
+                    Hide(a);
+                    for(int side=-1;side<=1;side+=2)
+                        Cast(Enemy.Arrow,fork,new Vector2(-8,side*2.8f));
+                    return false;
                 case Hazard.Split:
                 case Hazard.Mine:
                 case Hazard.Seed:

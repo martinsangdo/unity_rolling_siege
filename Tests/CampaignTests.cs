@@ -40,7 +40,7 @@ static class CampaignTests
             int stage=level%5, chapter=level/5;
             Check(run.Level==level && run.Chapter==chapter+1 && run.Upgrades==stage,"wrong campaign start");
             Check(run.State==Phase.Road && run.LegDistance==0,"wrong road offset");
-            Check(run.Hp==run.MaxHp && run.Hp==(plates?185:150) && run.Power==5,"restored hull or attack");
+            Check(run.Hp==run.MaxHp && run.Hp==(plates?136:101) && run.Power==5,"restored hull or attack");
             Check(run.gear.Count(x=>x)==stage,"incorrect gear count");
             run.Hurt(999);
             Check(run.State==Phase.Wrecked,"expected defeat");

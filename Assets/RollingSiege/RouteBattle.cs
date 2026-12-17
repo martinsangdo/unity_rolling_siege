@@ -23,7 +23,7 @@ namespace RollingSiege
         public bool MiniActive => champion!=null;
         float Difficulty => Run.Level/49f;
         int Threat => Mathf.RoundToInt(5*Difficulty);
-        public int MiniMax => 18+Mathf.RoundToInt(36*Difficulty);
+        public int MiniMax => 22+Mathf.RoundToInt(40*Difficulty);
 #if UNITY_EDITOR
         public int BossRound => round;
         public bool ColumnWarning => column.enabled;
@@ -46,7 +46,7 @@ namespace RollingSiege
         int round,blocked;
         Vector2 mark;
         bool vulnerable,retreating;
-        float Windup => 1.32f-.45f*Difficulty;
+        float Windup => 1.15f-.28f*Difficulty;
         float StrikeDuration => Windup+.6f;
         public string MiniHint => chilled>0?"FROZEN • STEERING SLOWED":
             vulnerable?"EXPOSED • FIRE NOW":abilityHint;
@@ -63,6 +63,7 @@ namespace RollingSiege
             shield=vulnerable=retreating=false;
             mark=Position;
             champion=Spawn(Enemy.Champion,5,0);
+            MountCannons();
             speaker.PlayOneShot(blast,.42f);
         }
 

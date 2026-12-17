@@ -49,3 +49,42 @@ The [Tiny Swords license record](../Assets/TinySwords/LICENSE.txt) applies only 
 ## Wayside scenery · 17 December 2026
 
 The 24 sprite patterns (including four animal animation poses and ten regional hazard icons) and palette in `Assets/RollingSiege/WaysideArt.cs` (SHA-256 `c13378fb518966eabedbacb9348ed968f5ae2f109252d4de7cab979daf35e153`) were authored directly in this project. The source contains the complete pixel designs for the rabbit, fox, duck, wildflowers, oak, mineral, cactus, reeds, pennant and grave, plus the roots, rockfall, ice, quicksand, poison, lava, curse, ghost, wind and spike warnings. No third-party artwork was imported or traced. These project originals are intended for editing, store distribution, ad-supported gameplay, screenshots, store listings, trailers and paid advertising. No external asset license or attribution applies to these patterns. This entry does not cover existing art shown alongside them.
+
+## Launcher artwork · 17 December 2026
+
+OpenAI image generation, text only, output exec-55603c0e-244e-4058-bd5f-01104f02946c. Original knight and ballista composition. No external art supplied. Original PNG SHA-256 67b7d07b9a3f3328b6c6ef2b8a81c54a6b30d298c6f564ca3c4f37a6727a4b1f.
+
+[Terms of Use, Ownership of content](https://openai.com/policies/terms-of-use/) and [Services Agreement §4.1](https://openai.com/policies/services-agreement/) assign output rights to the user or customer to the extent permitted by law. This supports resizing, padding, game and store distribution, in-game ad monetization, listing artwork, screenshots, trailers and paid advertising. No artist credit required. Do not claim human authorship. Output may be nonexclusive and the assignment does not clear third-party marks.
+
+Derived PNGs in Assets/RollingSiege, SHA-256
+
+- SiegeLauncher.png 1024 square resize f43524a03a5a8da5ce21732630604e2566bcce6069fb30a73b3f78e2523b6c18
+- SiegeAdaptive.png 1536 square with cyan padding for launcher masks 06e9f15b5f69042c17c1fdc70a270065a5b8a573855f3ea1ae33ce159386c040
+
+## XP GROUP Game Studio splash · 17 December 2026
+
+Source supplied by project owner from Flutter_Games/splash_icon_512x512.png (Canva export DAHNrfW_rrY, martin.sangdo). SHA-256 578b936c3afedbe88f6b2c51d2f8ea1facc2b67bff847bff262bd38cc11fc29f. In this session the owner confirmed clearance for this exact export for studio branding, ad-supported game distribution, store listings, screenshots, trailers, paid ads and resizing, with no credit required. Use the unchanged flattened PNG scaled at runtime. No editable template included.
+
+## World enemies · 17 December 2026
+
+Original pixel art authored in this project in Tools/world-art.mjs. All shapes,
+colours and poses are drawn from code without third-party images, fonts or
+templates. The arcade gameplay references in WorldEnemies.md supplied no art.
+The output ownership and commercial-use basis recorded for the launcher above
+also applies to these original outputs. They may be edited and used in the
+ad-supported game, store listings, screenshots, trailers and paid advertising.
+No external credit or source distribution is required.
+
+- WorldEnemies.png in Resources, 192 × 640 RGBA atlas, SHA-256 12137c75554a8535654c04cfa259c64e6007b2d7462381dc4e60c8b8e4a6ee68
+- WorldEnemies.png in Documentation, 384 × 480 preview, SHA-256 cd976926c8821090ffec25ea41eb343109bbc02f6449f1a58ffa3c8595a12620
+
+## Combat upgrade artwork · 17 December 2026
+
+The cannon, mounting arm and elite crown in Assets/RollingSiege/CombatArt.cs
+are original pixel shapes authored directly in the project. Source SHA-256
+f473d0541b5b621b780165e3328337174c3f120f044398859e1834675a6f8c75. The shapes can be
+edited and used in the ad-supported game, store distribution, listings,
+screenshots, trailers and paid promotion. No external source, attribution
+or license is required for these shapes. The weapon fittings reuse the
+existing ballista, crystal, beam and bolt sprites. No new third-party assets
+were imported. Existing asset obligations still apply to composite scenes.

@@ -360,7 +360,7 @@ static class RollingSmoke
                 Click(GameObject.Find("Loadout 1").GetComponent<Button>());
                 Click(GameObject.Find("Loadout 5").GetComponent<Button>());
                 Click(GameObject.Find("Loadout 9").GetComponent<Button>());
-                if(r.MaxHp!=150 || r.Garage.ammo!=Ammo.Fire || r.Garage.commander!=Commander.Archer) throw new System.Exception("Change failed");
+                if(r.MaxHp!=115 || r.Garage.ammo!=Ammo.Fire || r.Garage.commander!=Commander.Archer) throw new System.Exception("Change failed");
                 Click(GameObject.Find("SETTINGS").GetComponent<Button>());
                 waiting=4;
                 return;

@@ -19,7 +19,7 @@ static class RoadEventTests
             var hazards=new RoadHazards();
             hazards.Reset();
             int offers=0,sites=0;
-            bool shown=false;
+            bool shown=false,mixed=false;
             Route expected=Route.Approach;
             Check(run.ForkCount>=2 && run.ForkCount<=8,"intersection count");
             while(run.LegDistance<run.BossDistance)
@@ -48,11 +48,13 @@ static class RoadEventTests
                     Check(hazards.Site<=run.LegLength-50,"clear boss arena");
                     Check(RoadEvents.EscapeLane(hazards.Site-7,run.LegLength) &&
                         RoadEvents.EscapeLane(hazards.Site+7,run.LegLength),"escape lane buffer");
+                    if((int)hazards.Kind!=level/SiegeRun.Legs) mixed=true;
                     sites++;
                 }
             }
             Check(offers==run.ForkCount && run.Turns==offers && sites>=2,"all junctions and hazards");
             Check(!hazards.Visible && !hazards.Active,"no boss spillover");
+            Check(mixed==(level%SiegeRun.Legs>=2),"mixed hazards on later maps");
             decisions+=offers;
             dodges+=sites;
         }

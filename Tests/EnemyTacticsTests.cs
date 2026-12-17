@@ -18,9 +18,20 @@ static class EnemyTacticsTests
             run.Replay(level,(Route)route);
             Check(!SquadPlan.CanAmbush(run,0),"opening wave must be regular");
             int scheduled=0;
-            for(int wave=0;wave<12;wave++)
+            for(int wave=0;wave<15;wave++)
             {
-                run.Distance=run.LegStart+SiegeRun.ForkEnd+wave*(route==3?17:14);
+                run.Distance=run.LegStart+SiegeRun.ForkEnd+wave*SquadPlan.Spacing(run.Path);
+                var leadType=WorldEnemies.Pick(level,wave,false,Enemy.Ranger);
+                var partner=WorldEnemies.Pick(level,wave,true,Enemy.Knight);
+                Check(WorldEnemies.Pick(level,wave,true,Enemy.Rampart)==Enemy.Rampart,"preserve cover");
+                foreach(var unit in new[]{leadType,partner})
+                    if(WorldEnemies.IsLocal(unit))
+                        Check(WorldEnemies.Row(unit)/2==level/5,"regional roster");
+                if(level%5==0 && WorldEnemies.IsLocal(leadType))
+                    Check(WorldEnemies.Row(leadType)%2==0,"teach first enemy");
+                if(level%5<3) Check(partner==Enemy.Knight,"delay pairs");
+                if(level%5==4)
+                    Check(WorldEnemies.IsLocal(leadType) && WorldEnemies.IsLocal(partner) && leadType!=partner,"final pair");
                 if(SquadPlan.CanAmbush(run,wave))
                 {
                     scheduled++;
@@ -33,7 +44,10 @@ static class EnemyTacticsTests
                 for(int roll=0;roll<3;roll++)
                 for(int side=-1;side<=1;side++)
                 {
-                    var plan=new SquadPlan(run.Path,run.Upgrades,wave,side*2.4f,roll);
+                    var plan=new SquadPlan(run.Path,run.Level,wave,side*2.4f,roll);
+                    if(level>0) Check(plan.rows>=3,"expanded formations from level two");
+                    if(plan.shape==Formation.Chevron)
+                        Check(plan.X(0,true)>plan.X(0,false) && plan.X(1,true)<plan.X(1,false),"alternating flanks");
                     Check(plan.lead!=plan.support && plan.lead!=plan.opening &&
                           plan.support!=plan.opening,"leave a lane open");
                     if(route==3) Check(plan.opening!=0,"citadel median");
@@ -51,7 +65,7 @@ static class EnemyTacticsTests
                     plans++;
                 }
             }
-            Check(scheduled==(run.Chapter<5?1:2),"ambush pacing");
+            Check(scheduled==(level<2?1:2),"ambush pacing");
             run.Distance=run.LegStart+run.NextFork-10;
             Check(!SquadPlan.CanAmbush(run,1),"decision area");
             ambushes+=scheduled;

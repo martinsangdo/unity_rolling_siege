@@ -7,14 +7,15 @@ namespace RollingSiege
         SpriteRenderer ambushBand,ambushArrow;
         float ambushTime,ambushLane;
 
-        void Deploy(Enemy type,float x,float lane,float delay,bool ambusher=false)
+        Actor Deploy(Enemy type,float x,float lane,float delay,bool ambusher=false)
         {
             var a=Spawn(type,x,lane);
-            if(a==null) return;
+            if(a==null) return null;
             // Only road squads receive orders. Boss summons keep their scripted attacks.
             a.squad=type==Enemy.Ranger || type==Enemy.Sentry || type==Enemy.Knight || type==Enemy.Miner;
             a.ambusher=ambusher;
-            if(a.squad) a.timer=delay;
+            if(a.squad || WorldEnemies.IsLocal(type)) a.timer=delay;
+            return a;
         }
 
         void BeginAmbush()
@@ -68,14 +69,17 @@ namespace RollingSiege
                 case Route.Grove:
                     Attack(Enemy.Ranger,.95f);
                     Attack(Enemy.Ranger,1.65f);
+                    Attack(Enemy.Ranger,2.25f);
                     break;
                 case Route.Mines:
                     Attack(Enemy.Keg,0);
                     Attack(Enemy.Miner,1);
+                    Attack(Enemy.Miner,1.7f);
                     break;
                 case Route.Citadel:
                     Attack(Enemy.Knight,.85f);
                     Attack(Enemy.Sentry,1.35f);
+                    Attack(Enemy.Knight,2);
                     break;
             }
         }

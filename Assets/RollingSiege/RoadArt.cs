@@ -55,8 +55,15 @@ namespace RollingSiege
             return r;
         }
 
+        readonly Sprite[,] localFrames=new Sprite[WorldEnemies.Count,6];
+        internal Sprite LocalFrame(Enemy type,int frame)=>localFrames[WorldEnemies.Row(type),frame];
+
         public void Setup()
         {
+            var atlas=Resources.Load<Texture2D>("WorldEnemies");
+            for(int row=0;row<WorldEnemies.Count;row++)
+            for(int frame=0;frame<6;frame++)
+                localFrames[row,frame]=Cut(atlas,frame*32,row*32,32,32);
             blank=Cut(Texture2D.whiteTexture,0,0,2,2);
             deck=Cut(planks,18,0,156,56);
             beam=Cut(timber,90,83,12,82);
@@ -88,7 +95,7 @@ namespace RollingSiege
             var r=Draw("Trail",sprite,0,y,1,1,layer);
             r.drawMode=SpriteDrawMode.Tiled;
             r.transform.localScale=Vector3.one*height/sprite.bounds.size.y;
-            r.size=new Vector2(25/r.transform.localScale.x,sprite.bounds.size.y);
+            r.size=sprite.bounds.size;
             r.color=color;
             strips.Add(r);
         }
@@ -182,6 +189,7 @@ namespace RollingSiege
             BuildWheels();
             BuildBallista();
             BuildLoadouts();
+            BuildCombatArt();
             var guard=parts[(int)Gear.Guard].transform;
             Draw("Battering beam",deck,1.44f,0,1.36f,.44f,43,guard);
             Draw("Steel tip",missile,1.64f,0,1.95f,1.06f,44,guard);
@@ -224,9 +232,21 @@ namespace RollingSiege
 
         public void Breach(float y) => wrecks[Mathf.Clamp(Mathf.RoundToInt(y/2.5f)+1,0,2)].enabled=true;
 
-        public void Tick(SiegeRun run,float time,float road)
+        float trailWidth;
+        public void Tick(SiegeRun run,float time,float road,float viewWidth)
         {
             ScrollRoute(run,time);
+            // The leftward tile offset can expose a full tile on the right on wide phones.
+            if(!Mathf.Approximately(trailWidth,viewWidth))
+            {
+                trailWidth=viewWidth;
+                foreach(var strip in strips)
+                {
+                    var tile=strip.sprite.bounds.size;
+                    float width=viewWidth/strip.transform.localScale.x;
+                    strip.size=new Vector2((Mathf.Ceil(width/tile.x)+2)*tile.x,tile.y);
+                }
+            }
             foreach(var r in strips) r.transform.localPosition=new Vector3(-Mathf.Repeat(road,r.transform.localScale.x*r.sprite.bounds.size.x),r.transform.localPosition.y,0);
             for(int i=0;i<2;i++) bridges[i].position=new Vector2(Mathf.Repeat(46+i*74-road,160)-12,0);
             for(int i=0;i<waysideProps.Count;i++)
@@ -261,6 +281,6 @@ namespace RollingSiege
             captain.color=Color.Lerp(Color.white,new Color(1,.52f,.44f),Mathf.Clamp01(run.Grace/.72f));
         }
 
-        void OnDestroy(){ ClearMap(); foreach(var s in cache) if(s) Destroy(s); Destroy(wayside); Destroy(wheelTexture); Destroy(frameArt); Destroy(bowAtlas); }
+        void OnDestroy(){ ClearMap(); foreach(var s in cache) if(s) Destroy(s); Destroy(wayside); Destroy(wheelTexture); Destroy(frameArt); Destroy(bowAtlas); Destroy(combatAtlas); }
     }
 }

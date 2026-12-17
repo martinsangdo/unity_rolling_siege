@@ -13,7 +13,7 @@ namespace RollingSiege
             "Royal","Iron","Forest","Goblin","Knight","Archer","Monk","Goblin","Standard","Fire","Ice","Explosive"};
         static readonly string[] bonuses={
             "Bolts pass through one target","30 extra hull","20% shorter reload","Blast on every hit",
-            "Blocks 2 damage per hit","15% shorter reload","Restores 3 hull every 4 seconds","+1 blast damage and explosive hits",
+            "Blocks up to 2 damage per hit","15% shorter reload","Restores 2 hull every 6 seconds","+1 blast damage and explosive hits",
             "+1 direct damage","Burns for 3 damage over time","Slows moving troops for 2.5 seconds","Wide blast on impact"};
         void BuildGarage()
         {
@@ -27,7 +27,7 @@ namespace RollingSiege
             chapterStatus=Label(camp,"CUSTOMIZATION GARAGE",-420,211,520,48,21,Color.white);
             demo=Button(camp,"TEST FIRE",-420,-196,280,60,Blue,game.TestFire);
             Panel(camp,-420,-287,684,93,Ink);
-            Label(camp,"Drag in any direction to dodge  •  Tap to fire\nTap MENU during a run to change equipment",-420,-287,672,88,22,Color.white);
+            Label(camp,"Drag to dodge   •   Tap to fire   •   Hold to charge\nRelease at full charge for a piercing bolt",-420,-287,672,88,22,Color.white);
             picker=Panel(camp,0,0,1600,900,Color.clear).rectTransform;
             string[] titles={"MACHINE","COMMANDER","AMMO"};
             for(int row=0;row<3;row++)
