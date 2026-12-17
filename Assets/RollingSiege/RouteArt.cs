@@ -6,8 +6,19 @@ namespace RollingSiege
     public sealed partial class RoadArt
     {
         internal Sprite pineBlock, rock, rampart;
-        internal Sprite[] rangers, miners, guards, sentries, warden, demolition, marshal;
-        readonly Transform[] scenery=new Transform[4];
+        internal Sprite[] rangers, miners, guards, sentries;
+        Transform scenery;
+        Sprite routeStrip, paving,grass,stream,fern,mushroom,mine,skull,towerRed,palace;
+        int map=-1;
+        Route activePath;
+        static readonly Color32[] roadTints={
+            new(255,255,255,255),new(246,218,191,255),new(221,244,255,255),new(255,233,184,255),
+            new(208,234,186,255),new(250,169,135,255),new(242,211,255,255),new(201,201,234,255),
+            new(240,246,255,255),new(255,242,210,255)};
+        static readonly Color32[] ground={
+            new(221,255,208,255),new(168,112,86,255),new(216,236,255,255),new(255,202,131,255),
+            new(131,192,160,255),new(126,76,82,255),new(172,137,212,255),new(104,112,149,255),
+            new(180,210,253,255),new(230,238,255,255)};
         readonly List<SpriteRenderer> torches=new();
         static Texture2D Sheet(string name)=>Resources.Load<Texture2D>("Routes/"+name);
 
@@ -17,93 +28,138 @@ namespace RollingSiege
             sentries=Row(Sheet("Archer_Red"),192,192,8,4);
             miners=Row(Sheet("Pawn_Yellow"),192,192,6,1);
             guards=Row(Sheet("Warrior_Red"),192,192,6,1);
-            warden=Row(Sheet("Warrior_Purple"),192,192,6,1);
-            demolition=Row(Sheet("TNT_Yellow"),192,192,7,2);
-            marshal=Row(Sheet("Warrior_Red"),192,192,6,2);
+            BuildBosses();
             pineBlock=Cut(trees,0,0,192,192);
             rock=Cut(Sheet("Boulder"),12,15,44,34);
             var cliff=Sheet("Tilemap_Elevation");
             rampart=Cut(cliff,64,184,64,64);
-            var paving=Cut(cliff,64,64,64,64);
-            var grass=Cut(terrain,64,64,64,64);
-            var stream=Cut(water,0,0,64,64);
-            var fern=Cut(Sheet("Fern"),22,23,22,23);
-            var mushroom=Cut(Sheet("Mushroom"),14,12,38,37);
-            var mine=Cut(Sheet("GoldMine_Active"),0,0,192,128);
-            var skull=Cut(Sheet("Skull"),7,3,52,101);
-            var towerRed=Cut(Sheet("Tower_Red"),0,0,128,256);
-            var palace=Cut(Sheet("Castle_Red"),0,0,320,256);
+            paving=Cut(cliff,64,64,64,64);
+            grass=Cut(terrain,64,64,64,64);
+            stream=Cut(water,0,0,64,64);
+            fern=Cut(Sheet("Fern"),22,23,22,23);
+            mushroom=Cut(Sheet("Mushroom"),14,12,38,37);
+            mine=Cut(Sheet("GoldMine_Active"),0,0,192,128);
+            skull=Cut(Sheet("Skull"),7,3,52,101);
+            towerRed=Cut(Sheet("Tower_Red"),0,0,128,256);
+            palace=Cut(Sheet("Castle_Red"),0,0,320,256);
 
-            for(int i=1;i<=3;i++)
-            {
-                var root=scenery[i]=new GameObject(((Route)i).ToString()).transform;
-                root.SetParent(transform,false);
-                root.gameObject.SetActive(false);
-            }
-            // Repeat props every 24 units. Continuous strips span both copies.
-            var grove=scenery[(int)Route.Grove];
-            var mines=scenery[(int)Route.Mines];
-            var city=scenery[(int)Route.Citadel];
-            void Band(Transform root,Sprite tile,float y,float h,int order,Color tint)
-            {
-                if(tile==blank){ Draw("Trim",blank,12,y,52,h,order,root).color=tint; return; }
-                var r=Draw("Ground",tile,12,y,1,1,order,root);
-                r.drawMode=SpriteDrawMode.Tiled;
-                r.transform.localScale=Vector3.one*1.875f;
-                r.size=new Vector2(28,h/1.875f);
-                r.color=tint;
-            }
-            Band(grove,grass,0,14,-39,new Color(.84f,1,.82f));
-            Band(mines,paving,0,14,-39,new Color(.66f,.43f,.32f));
-            Band(city,paving,0,14,-39,new Color(.91f,.93f,1));
-            Band(city,blank,0,2.5f,-38,new Color(.64f,.12f,.18f));
-            for(int side=-1;side<=1;side+=2)
-            {
-                Band(grove,stream,side*5.2f,3,-38,Color.white);
-                Band(grove,grass,side*.59f,.28f,-38,new Color(.75f,.89f,.62f));
-                Band(mines,rampart,side*4.6f,2,-38,new Color(.63f,.45f,.39f));
-                Band(mines,blank,side*.68f,.16f,-35,new Color(.24f,.19f,.18f));
-                Band(mines,blank,side*.68f+.04f,.08f,-34,new Color(.76f,.73f,.69f));
-                Band(city,blank,side*1.12f,.08f,-37,new Color(1,.78f,.29f));
-                Band(city,rampart,side*4.43f,1.42f,-36,Color.white);
-                for(int j=0;j<24;j++)
-                {
-                    float x=-12+2*j+(side>0?1:0);
-                    float y=side*(4.12f+.23f*Mathf.Sin(j%12*8));
-                    Draw("Canopy",pineBlock,x,y,3.4f,3.4f,-32+j%2,grove);
-                    Draw("Undergrowth",j%3==0?mushroom:fern,x+.83f,side*3.42f,.58f,.55f,-29,grove);
-                    Draw("Ore",rock,x,y,1.5f,1.21f,-33,mines);
-                    if(j%4==0) Draw("Pit entrance",mine,x,y,4,2.67f,-31,mines);
-                    if(j%4==1) Draw("Danger",skull,x,y,.89f,1.73f,-30,mines);
-                    if(j%3==0) Draw("Watchtower",towerRed,x,y,1.92f,3.84f,-30,city);
-                    if(j%6==1) Draw("Stronghold",palace,x+1,y+.38f*side,5,4,-31,city);
-                    if(j%3==2) torches.Add(Draw("Beacon",flame[0],x,side*3.77f,1.65f,1.65f,-27,city));
-                }
-            }
-            for(int j=0;j<48;j++)
-            {
-                float x=j-12;
-                Draw("Sleeper",deck,x,0,1.98f,.38f,-36,mines).transform.localRotation=Quaternion.Euler(0,0,90);
-                if(j%3==0)
-                {
-                    var inlay=Draw("Inlay",blank,x,0,.38f,.38f,-36,city);
-                    inlay.color=new Color(.84f,.42f,.23f);
-                    inlay.transform.localRotation=Quaternion.Euler(0,0,45);
-                }
-            }
         }
 
-        void ScrollRoute(Route path,float distance,float time)
+        void ClearMap()
         {
-            for(int i=1;i<scenery.Length;i++)
+            if(scenery)
             {
-                var root=scenery[i];
-                bool active=i==(int)path;
-                if(root.gameObject.activeSelf!=active) root.gameObject.SetActive(active);
-                if(active) root.localPosition=Vector3.left*Mathf.Repeat(distance,24);
+                scenery.gameObject.SetActive(false);
+                Destroy(scenery.gameObject);
             }
-            if(path==Route.Citadel)
-                foreach(var r in torches) r.sprite=flame[(int)(time*10)%flame.Length];
+            if(routeStrip)
+            {
+                Destroy(routeStrip.texture);
+                Destroy(routeStrip);
+            }
+            torches.Clear();
+        }
+
+        void BuildMap(int level,Route path)
+        {
+            ClearMap();
+            map=level;
+            activePath=path;
+            var root=scenery=new GameObject(Campaign.Levels[level].title).transform;
+            root.SetParent(transform,false);
+            int region=level/5,style=(int)path-1;
+            var rng=new System.Random(level*997+style);
+            void Band(Sprite tile,float y,float h,int order,Color tint)
+            {
+                var r=Draw("Ground",tile,60,y,1,1,order,root);
+                r.drawMode=SpriteDrawMode.Tiled;
+                r.transform.localScale=Vector3.one*1.875f;
+                r.size=new Vector2(90,h/1.875f);
+                r.color=tint;
+            }
+            bool green=region==0 || region==4;
+            bool river=green || region==6 || region==8;
+            Color tint=Color.Lerp(ground[region],roadTints[region],.028f*(level%5));
+            Band(green?grass:paving,0,14,-39,tint);
+            for(int side=-1;side<=1;side+=2)
+            {
+                Band(river?stream:rampart,side*4.95f,2.55f,-38,river?roadTints[region]:tint);
+                for(int j=0;j<78;j++)
+                {
+                    float x=-14+2*j+(side>0?1:0);
+                    float y=side*(4.14f+.36f*(float)rng.NextDouble())+Bend(style,x,level)*.26f;
+                    if(style==2) y=side*(4.21f+.21f*(float)rng.NextDouble());
+                    int pick=rng.Next(10);
+                    void Place(Sprite sprite,float w,float h,Color color,float offset=0)
+                    {
+                        Draw("Landmark",sprite,x,y+side*offset,w,h,-32+j%2,root).color=color;
+                    }
+                    Color stone=roadTints[region];
+                    switch(region)
+                    {
+                        case 0:
+                            Place(pineBlock,3.6f,3.6f,Color.white);
+                            if(pick<6) Place(pick<3?fern:mushroom,.62f,.6f,Color.white,-.94f);
+                            break;
+                        case 1:
+                            Place(rock,1.65f,1.3f,stone);
+                            if(j%5==level%5) Place(mine,4,2.67f,Color.white);
+                            else if(pick<3) Place(skull,.83f,1.64f,stone);
+                            break;
+                        case 2:
+                            Place(pick<5?pineBlock:rock,3,2.7f,new Color(.65f,.89f,1));
+                            if(j%7==level%5) Place(keep,3,2.65f,stone);
+                            break;
+                        case 3:
+                            if(pick<6) Place(rock,1.55f,1.2f,new Color(1,.69f,.38f));
+                            else Place(pick==6?skull:rubble,1.65f,1.75f,stone);
+                            break;
+                        case 4:
+                            Place(pick<6?pineBlock:fern,2.7f,2.4f,new Color(.45f,.74f,.73f));
+                            if(j%6==level%5) Place(house,2.9f,2.6f,stone);
+                            break;
+                        case 5:
+                            Place(rock,2.4f,1.9f,new Color(.77f,.4f,.38f));
+                            if(pick<5) torches.Add(Draw("Vent",flame[0],x,y,2,2,-28,root));
+                            break;
+                        case 6:
+                            Place(pineBlock,3.7f,3.7f,new Color(.85f,.55f,1));
+                            if(pick<7) Place(mushroom,.98f,.92f,stone,-.91f);
+                            break;
+                        case 7:
+                            Place(pick<6?rubble:skull,1.55f,1.9f,stone);
+                            if(j%6==level%5) Place(towerRed,1.78f,3.5f,stone);
+                            break;
+                        case 8:
+                            if(j%5==level%5) Place(keep,4.2f,3.35f,Color.white);
+                            else Place(pick<6?house:rock,2,2.05f,stone);
+                            break;
+                        default:
+                            if(j%6==level%5) Place(palace,5,4,Color.white);
+                            else if(j%3==level%3) Place(towerRed,1.92f,3.84f,Color.white);
+                            else if(pick<5) torches.Add(Draw("Beacon",flame[0],x,y,1.65f,1.65f,-27,root));
+                            break;
+                    }
+                }
+            }
+            Ribbon(style,root,level);
+            if(style==2)
+                foreach(int start in new[]{0,52})
+                    for(int j=11;j<=23;j+=3)
+                        Draw("Median",j==17?palace:towerRed,start+j,0,j==17?3:1.2f,2.04f,-28,root).color=roadTints[region];
+        }
+
+        void ScrollRoute(SiegeRun run,float time)
+        {
+            if(run.Path==Route.Approach)
+            {
+                if(scenery && scenery.gameObject.activeSelf) scenery.gameObject.SetActive(false);
+                return;
+            }
+            if(map!=run.Level || activePath!=run.Path) BuildMap(run.Level,run.Path);
+            if(!scenery.gameObject.activeSelf) scenery.gameObject.SetActive(true);
+            scenery.localPosition=Vector3.left*(run.LegDistance-SiegeRun.ForkEnd);
+            foreach(var r in torches) r.sprite=flame[(int)(time*10)%flame.Length];
         }
     }
 }

@@ -49,6 +49,30 @@ namespace RollingSiege
             hud.Refresh();
         }
 
+        internal void ResetProgress()
+        {
+            if(!MenuOpen) return;
+            Resume();
+            PlayerPrefs.DeleteKey(saveKey);
+            PlayerPrefs.Save();
+            Camp();
+        }
+
+        internal void Replay(int level,Route route)
+        {
+            if(!MenuOpen || level< -1 || level>=Campaign.Levels.Length) return;
+            if(Run.State==Phase.Camp) Resume(); else LeaveRun(false);
+            int stage=level<0?SiegeRun.Legs:level%SiegeRun.Legs;
+            Run.firstLevel=level<0?0:level-stage;
+            Run.StartAt(stage,route);
+            road=Run.Distance;
+            spawn=road+3;
+            ResetPreview();
+            ClearField();
+            if(Run.State==Phase.Fortress) BeginFortress();
+            hud.Refresh();
+        }
+
         public void LeaveRun(bool restart)
         {
             if(!MenuOpen || Run.State==Phase.Camp) return;

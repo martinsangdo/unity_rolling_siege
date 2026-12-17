@@ -1,0 +1,19 @@
+fileFormatVersion: 2
+guid: f30ff92f2e104626ace5f82c9d4685f4
+TextureImporter:
+  serializedVersion: 13
+  mipmaps:
+    enableMipMap: 0
+  maxTextureSize: 4096
+  textureSettings:
+    filterMode: 0
+    wrapU: 1
+    wrapV: 1
+  alphaIsTransparency: 1
+  nPOTScale: 0
+  textureType: 0
+  platformSettings:
+  - serializedVersion: 4
+    buildTarget: DefaultTexturePlatform
+    maxTextureSize: 4096
+    textureCompression: 0

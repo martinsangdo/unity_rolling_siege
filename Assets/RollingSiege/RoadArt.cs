@@ -209,7 +209,7 @@ namespace RollingSiege
 
         public void Tick(SiegeRun run,float time,float road)
         {
-            ScrollRoute(run.Path,road,time);
+            ScrollRoute(run,time);
             foreach(var r in strips) r.transform.localPosition=new Vector3(-Mathf.Repeat(road,r.transform.localScale.x*r.sprite.bounds.size.x),r.transform.localPosition.y,0);
             for(int i=0;i<pines.Count;i++)
             {
@@ -241,6 +241,6 @@ namespace RollingSiege
             captain.color=Color.Lerp(Color.white,new Color(1,.52f,.44f),Mathf.Clamp01(run.Grace/.72f));
         }
 
-        void OnDestroy(){ foreach(var s in cache) if(s) Destroy(s); Destroy(wheelTexture); Destroy(frameArt); Destroy(bowAtlas); }
+        void OnDestroy(){ ClearMap(); foreach(var s in cache) if(s) Destroy(s); Destroy(wheelTexture); Destroy(frameArt); Destroy(bowAtlas); }
     }
 }

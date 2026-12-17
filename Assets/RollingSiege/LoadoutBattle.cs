@@ -82,7 +82,12 @@ namespace RollingSiege
         void BoltImpact(Actor bolt,Actor target)
         {
 
-            if(target.type==Enemy.Champion && shield){ Hide(bolt);return; }
+            if(target.type==Enemy.Champion && shield)
+            {
+                Hide(bolt);
+                OnBlock(target);
+                return;
+            }
             bool pierce=bolt.piercing && bolt.previous==null;
             if(pierce) bolt.previous=target;
             else Hide(bolt);

@@ -64,6 +64,128 @@ static class RollingSmoke
         ExecuteEvents.Execute(button.gameObject,pointer,ExecuteEvents.pointerClickHandler);
     }
 
+    public static void ReplayTests()
+    {
+        SessionState.SetBool("RollingReplayTests",true);
+        Run();
+    }
+
+    public static void BossTests()
+    {
+        SessionState.SetBool("RollingBossTests",true);
+        Run();
+    }
+
+    static System.Collections.IEnumerator TestBosses(RoadBattle b)
+    {
+        SessionState.SetBool("RollingBossTests",false);
+        Time.captureDeltaTime=.08f;
+        int hp=0;
+        var hints=new System.Collections.Generic.HashSet<string>();
+        for(int index=0;index<50;index++)
+        {
+            b.TestEncounter(index);
+            yield return null;
+            yield return null;
+            if(!b.MiniActive || b.Run.Level!=index || b.MiniMax<hp || !hints.Add(b.MiniHint))
+                throw new System.Exception("Boss setup failed "+index+" "+b.MiniHint);
+            hp=b.MiniMax;
+            bool captured=false, columnSeen=false;
+            float start=Time.time;
+            while(b.MiniActive && b.Run.Moving && Time.time-start<55)
+            {
+                if(b.ColumnWarning && !columnSeen)
+                {
+                    columnSeen=true;
+                    Capture("Column"+index);
+                }
+                if(!captured && b.MiniAge>1.64f){ Capture("Attack"+index);captured=true; }
+                if(b.BossRound>=1)
+                {
+                    b.Aim(b.MiniY);
+                    b.Shoot();
+                }
+                else b.Aim(Mathf.Sin(b.MiniAge*2)*2);
+                yield return null;
+            }
+            if((index==11 || index==22 || index==24 || index==27 || index==43 || index==44) && !columnSeen)
+                throw new System.Exception("Missing column warning "+b.MiniName);
+            Debug.Log($"BOSS TEST {index+1} {b.MiniName} hp={b.Run.Hp} seconds={Time.time-start:0.0} rounds={b.BossRound} remaining={b.MiniHP}");
+            if(b.MiniActive || b.Victories!=1 || !b.Run.Moving || !captured)
+                throw new System.Exception("Boss could not be defeated "+b.MiniName);
+        }
+        Debug.Log("ALL BOSS TESTS PASSED");
+        EditorApplication.Exit(0);
+    }
+    static System.Collections.IEnumerator bossTests;
+    static System.Collections.IEnumerator replay;
+    static System.Collections.IEnumerator TestReplay(RoadBattle b)
+    {
+        void Press(string name)
+        {
+            Canvas.ForceUpdateCanvases();
+            Click(GameObject.Find(name).GetComponent<Button>());
+        }
+        var bosses=new System.Collections.Generic.HashSet<string>();
+        string[] shortcuts={"FORTRESS","GREENWOOD","GOLD MINES","CITADEL"};
+        for(int index=0;index<50+shortcuts.Length;index++)
+        {
+            b.OpenMenu(); yield return null;
+            if(b.Run.State!=RollingSiege.Phase.Camp) Press("SETTINGS");
+            yield return null;
+            Press("REPLAY LEVEL"); yield return null;
+            if(index>0 && index<50 && index%5==0){ Press("NEXT"); yield return null; }
+            if(index==0) Capture("ReplayPicker");
+            Press(index<50?"Level "+index%5:shortcuts[index-50]);
+            yield return null;
+            var run=b.Run;
+            if(!run.Moving || b.MenuOpen) throw new System.Exception("Replay failed "+index);
+            if(index>=50)
+            {
+                if(index==50?b.GateHP!=48:run.Path!=(Route)(index-50))
+                    throw new System.Exception("Shortcut failed "+index);
+                continue;
+            }
+            if(run.Level!=index || run.Path!=Route.Approach) throw new System.Exception("Wrong level "+index);
+            float start=run.Upgrades*SiegeRun.Leg;
+            run.Distance=start+SiegeRun.ForkEnd;
+            yield return null;
+            run.Distance=start+65;
+            yield return null;
+            Capture("Map"+index);
+            run.Distance=start+146;
+            yield return null;
+            yield return null;
+            if(!b.MiniActive || !bosses.Add(b.MiniName)) throw new System.Exception("Boss failed "+index);
+            var renderer=b.ChampionRenderer;
+            if(!renderer || !renderer.enabled || !renderer.sprite || Mathf.Abs(renderer.transform.position.x)>9)
+                throw new System.Exception("Missing boss sprite "+index);
+            Sprite first=renderer.sprite;
+            float startAge=b.MiniAge;
+            while(b.MiniAge-startAge<.24f && b.MiniActive) yield return null;
+            if(!renderer.enabled || !renderer.sprite || renderer.sprite==first)
+                throw new System.Exception("No boss animation "+index);
+            Capture("Encounter"+index);
+            Debug.Log($"CAMPAIGN {index+1} {b.MiniName}");
+        }
+        b.OpenMenu(); yield return null;
+        Press("SETTINGS"); yield return null;
+        b.Select(1);
+        bool muted=b.Muted;
+        int drag=b.DragMode;
+        Press("RESET GAME"); yield return null;
+        Press("CANCEL"); yield return null;
+        if(!b.MenuOpen || b.Run.Garage.machine!=Machine.Iron) throw new System.Exception("Reset cancellation failed");
+        Press("RESET GAME"); yield return null;
+        Press("END RUN"); yield return null;
+        if(b.MenuOpen || b.Run.State!=RollingSiege.Phase.Camp || b.Run.Garage.machine!=Machine.Royal
+           || PlayerPrefs.HasKey("RollingSiege.test") || b.Muted!=muted || b.DragMode!=drag)
+            throw new System.Exception("Reset failed");
+        SessionState.SetBool("RollingReplayTests",false);
+        Debug.Log("REPLAY AND RESET PASSED");
+        EditorApplication.Exit(0);
+    }
+
     static void Tick()
     {
         try { Step(); }
@@ -84,10 +206,23 @@ static class RollingSmoke
             return;
         }
         if(frame<15) return;
+        if(bossTests!=null || SessionState.GetBool("RollingBossTests",false))
+        {
+            bossTests??=TestBosses(b);
+            bossTests.MoveNext();
+            return;
+        }
         if(waiting>0)
         {
             if(sent==0 && waiting==1 && loadout<=64 && (64-loadout)%21==0) Capture("Garage"+r.Garage.machine);
             waiting--;return;
+        }
+        if(SessionState.GetBool("RollingReplayTests",false))
+        {
+            replay??=TestReplay(b);
+            replay.MoveNext();
+            waiting=2;
+            return;
         }
         if(sent>=3)
         {

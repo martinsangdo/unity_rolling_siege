@@ -9,73 +9,73 @@ namespace RollingSiege
         bool shield;
         public int Victories {get; private set;}
         public bool MiniActive => champion!=null;
-        public int MiniMax => 18+Run.Upgrades*3;
+        float Difficulty => Run.Level/49f;
+        int Threat => Mathf.RoundToInt(5*Difficulty);
+        public int MiniMax => 18+Mathf.RoundToInt(36*Difficulty);
+#if UNITY_EDITOR
+        public int BossRound => round;
+        public bool ColumnWarning => column.enabled;
+        public void TestEncounter(int index)
+        {
+            Camp();
+            OpenMenu();
+            Replay(index,(Route)(index%3+1));
+            Run.Distance=Run.Upgrades*SiegeRun.Leg+146;
+        }
+        public SpriteRenderer ChampionRenderer => champion?.art;
+#endif
         public int MiniHP => champion?.hp??0;
         public float MiniY => champion?.pos.y??0;
         public float MiniAge => champion?.age??0;
-        public string MiniName => Run.Path==Route.Grove?"BRIAR WARDEN":Run.Path==Route.Mines?"BLASTMASTER":"IRON MARSHAL";
-        public string MiniHint => Run.Path==Route.Grove?(Warning?"DODGE THE CHARGE":"Shoot the Warden"):
-            Run.Path==Route.Mines?"Shoot the rocks • dodge bombs":shield?"SHIELD UP • DODGE THE VOLLEY":"SHIELD DOWN • FIRE";
-        Sprite[] ChampionFrames => Run.Path==Route.Grove?art.warden:Run.Path==Route.Mines?art.demolition:art.marshal;
+        public string MiniName => Campaign.Levels[Run.Level].boss;
+        string abilityHint;
+        float chilled,blockCooldown;
+        int round,blocked;
+        Vector2 mark;
+        bool vulnerable,retreating;
+        float Windup => 1.32f-.45f*Difficulty;
+        float StrikeDuration => Windup+.6f;
+        public string MiniHint => chilled>0?"FROZEN • STEERING SLOWED":
+            vulnerable?"EXPOSED • FIRE NOW":abilityHint;
 
         void Challenge()
         {
             ClearField();
-            cycle=0;
-            shield=Run.Path==Route.Citadel;
+            art.LoadBoss(Run.Level);
+            lastChallenge=Run.Upgrades;
+            cycle=blockCooldown=0;
+            round=blocked=0;
+            shield=vulnerable=retreating=false;
+            mark=Position;
             champion=Spawn(Enemy.Champion,5,0);
-            champion.timer=0;
             speaker.PlayOneShot(blast,.42f);
         }
 
         void ChampionMove(Actor a,float dt)
         {
+            float previous=cycle;
             cycle+=dt;
-            var frames=ChampionFrames;
-            a.art.sprite=frames[(int)(a.age*9)%frames.Length];
-            switch(Run.Path)
+            blockCooldown-=dt;
+            float period=4.35f-.92f*Difficulty;
+            if(cycle>=period)
             {
-                case Route.Grove:
-                    if(cycle<1.35f)
-                    {
-                        a.art.flipX=true;
-                        if(!Warning)
-                        {
-                            dangerY=Position.y;
-                            warning.transform.position=new Vector2(0,dangerY);
-                            warning.color=new Color(.95f,.08f,.04f,.39f);
-                            warning.enabled=true;
-                        }
-                        a.pos.y=Mathf.MoveTowards(a.pos.y,dangerY,dt*6);
-                    }
-                    else
-                    {
-                        warning.enabled=false;
-                        bool retreat=cycle>=2.45f;
-                        a.art.flipX=!retreat;
-                        a.pos.x=Mathf.MoveTowards(a.pos.x,retreat?5:-7.4f,dt*12);
-                        if(retreat && a.pos.x>=5) cycle=0;
-                    }
-                    break;
-                case Route.Mines:
-                    a.pos.y=2.25f*Mathf.Sin(a.age*1.5f);
-                    if(cycle<1.4f) break;
-                    cycle=0;
-                    Vector2 v=(Position-a.pos).normalized*7;
-                    Spawn(Enemy.Bomb,a.pos.x,a.pos.y,v.x,v.y);
-                    Spawn(Enemy.Boulder,a.pos.x,a.pos.y,-5,a.pos.y>0?-3:3);
-                    break;
-                case Route.Citadel:
-                    a.pos.y=2.2f*Mathf.Sin(a.age);
-                    if(shield) a.art.color=new Color(.42f,.78f,1);
-                    if(cycle>=1.55f && shield)
-                    {
-                        shield=false;
-                        for(int i=-1;i<=1;i++) Spawn(Enemy.Arrow,a.pos.x,a.pos.y,-9,i*2.1f);
-                    }
-                    if(cycle>=3.9f){ cycle=0;shield=true; }
-                    break;
+                cycle-=period;
+                previous=0;
+                round++;
+                blocked=0;
+                mark=Position;
             }
+            shield=vulnerable=retreating=false;
+            warning.enabled=column.enabled=false;
+            a.art.flipX=true;
+            a.pos.x=5;
+            a.pos.y=1.65f*Mathf.Sin(a.age*(.85f+Difficulty*.55f));
+            Pattern(a,previous-Windup,cycle-Windup);
+            a.art.sprite=art.boss.Frame(a.age,cycle,retreating,StrikeDuration);
+            if(shield) a.art.color=new Color(.43f,.78f,1);
+            if(vulnerable) a.art.color=new Color(1,.8f,.27f);
+            art.contact.enabled=true;
+            art.contact.transform.position=a.pos+Vector2.down*1.16f;
         }
 
         void RouteMove(Actor a,float dt,Vector2 gap)

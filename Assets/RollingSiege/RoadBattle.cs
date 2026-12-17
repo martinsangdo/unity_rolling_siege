@@ -9,6 +9,9 @@ namespace RollingSiege
         sealed class Actor
         {
             public Enemy type;
+            public Hazard hazard;
+            public Vector2 origin;
+            public float delay;
             public Actor previous;
             public Ammo ammo;
             public bool piercing;
@@ -54,7 +57,7 @@ namespace RollingSiege
         Camera cam;
         AudioSource speaker;
         AudioClip crunch,shot,blast,chime;
-        SpriteRenderer warning;
+        SpriteRenderer warning,column;
         float dangerY;
         System.Random rng;
         public bool Warning => warning.enabled;
@@ -93,6 +96,8 @@ namespace RollingSiege
                 debris.Add(new Effect{art=d,body=body});
             }
             warning=art.Draw("Incoming barrage",art.blank,0,0,20,1.5f,-22);
+            column=art.Draw("Incoming column",art.blank,0,0,1.4f,9.3f,-22);
+            column.color=new Color(1,.38f,.04f,.36f);
             hud.Setup(this,art);
             Camp();
         }
@@ -131,12 +136,16 @@ namespace RollingSiege
             Run=new SiegeRun(garage,seed++);
             rng=new System.Random(seed);
             GateHP=Breaks=Shots=Foes=pattern=LargestWave=0;
+            branch=1;
+            manualUntil=0;
+            art.motor.rotation=0;
             aimX=CartX;
             road=autoFire=shake=heal=aimY=0;
             spawn=7;
             gateStarted=shield=false;
             champion=null;
             Victories=0;
+            lastChallenge=-1;
             ResetInput();
             art.motor.position=new Vector2(CartX,0);
             art.motor.linearVelocity=Vector2.zero;
@@ -147,10 +156,12 @@ namespace RollingSiege
 
         void ClearField()
         {
+            art.contact.enabled=false;
+            chilled=0;
             foreach(var a in actors) Hide(a);
             foreach(var e in effects) e.art.enabled=false;
             foreach(var d in debris){ d.art.enabled=false; d.body.simulated=false; }
-            warning.enabled=false;
+            warning.enabled=column.enabled=false;
         }
 
         public void StartRun()
@@ -172,15 +183,17 @@ namespace RollingSiege
             spawn=Run.Distance+3;
             pattern=0;
             speaker.PlayOneShot(chime,.4f);
-            if(Run.State==Phase.Fortress)
-            {
-                ClearField();
-                GateHP=48;
-                attack=2.5f;
-                for(int i=-1;i<=1;i++) Spawn(Enemy.Gate,5.6f,i*2.5f);
-                gateStarted=true;
-            }
+            if(Run.State==Phase.Fortress) BeginFortress();
             hud.Refresh();
+        }
+
+        void BeginFortress()
+        {
+            ClearField();
+            GateHP=48;
+            attack=2.5f;
+            for(int i=-1;i<=1;i++) Spawn(Enemy.Gate,5.6f,i*2.5f);
+            gateStarted=true;
         }
 
         Actor Spawn(Enemy type,float x,float y,float vx=0,float vy=0)
@@ -191,6 +204,8 @@ namespace RollingSiege
                 a.live=true;
                 a.previous=null; a.frost=a.burn=0;
                 a.type=type;
+                a.hazard=Hazard.None;
+                a.delay=0;
                 if(type==Enemy.Bolt)
                 {
                     a.ammo=Run.Garage.ammo;
@@ -206,7 +221,7 @@ namespace RollingSiege
                 Sprite s;
                 switch(type)
                 {
-                    case Enemy.Champion:s=ChampionFrames[0];w=h=5.65f;a.hp=MiniMax;break;
+                    case Enemy.Champion:s=art.boss.Frame(0,0,false,StrikeDuration);w=h=s.bounds.size.x;a.hp=MiniMax;break;
                     case Enemy.Ranger:s=art.rangers[0];w=h=3;a.hp=2;break;
                     case Enemy.Sentry:s=art.sentries[0];w=h=3;a.hp=2;break;
                     case Enemy.Miner:s=art.miners[0];w=h=3;a.hp=2;break;
@@ -286,7 +301,31 @@ namespace RollingSiege
                 for(int i=0;i<3;i++) Spawn(Enemy.Gold,11.5f+i*1.2f,gap);
         }
 
-        public void Aim(float y) => aimY=Mathf.Clamp(y,-2.85f,2.85f);
+        int lastChallenge;
+        float manualUntil;
+        int branch=1;
+        public void Aim(float y)
+        {
+            aimY=Mathf.Clamp(y,-2.85f,2.85f);
+            manualUntil=Time.time+1.3f;
+        }
+
+        void FollowRoute()
+        {
+            var body=art.motor;
+            if(Run.Path==Route.Approach || MiniActive)
+            {
+                body.rotation=0;
+                return;
+            }
+            int i=(int)Run.Path-1;
+            float x=Run.LegDistance-SiegeRun.ForkEnd+body.position.x;
+            if(i==2 && Mathf.Abs(aimY)>.35f && Time.time<manualUntil) branch=aimY>0?1:-1;
+            int sign=i==2?branch:1;
+            if(Time.time>=manualUntil && finger==-2)
+                aimY=Mathf.MoveTowards(aimY,sign*RoadArt.Bend(i,x+.45f,Run.Level),Time.fixedDeltaTime*6);
+            body.rotation=sign*RoadArt.Angle(i,x,Run.Level)*.78f;
+        }
         public void Shoot()
         {
             if(MenuOpen || !Run.Moving || Run.Reload>0) return;
@@ -349,6 +388,10 @@ namespace RollingSiege
             else Pointer(-1,Input.mousePosition,Input.GetMouseButtonDown(0),Input.GetMouseButtonUp(0),false);
             if(Input.GetKey(KeyCode.W)||Input.GetKey(KeyCode.UpArrow)) Aim(aimY+Time.deltaTime*7);
             if(Input.GetKey(KeyCode.S)||Input.GetKey(KeyCode.DownArrow)) Aim(aimY-Time.deltaTime*7);
+            int horizontal=(Input.GetKey(KeyCode.D)||Input.GetKey(KeyCode.RightArrow)?1:0)
+                -(Input.GetKey(KeyCode.A)||Input.GetKey(KeyCode.LeftArrow)?1:0);
+            if(horizontal!=0)
+                aimX=Mathf.Clamp(aimX+horizontal*Time.deltaTime*7,Run.Upgrades>=2?-7.15f:-7.8f,2.15f);
             if(Input.GetKey(KeyCode.F)) Shoot();
         }
 
@@ -356,7 +399,9 @@ namespace RollingSiege
         {
             var m=art.motor;
             if(!Run.Moving){ m.linearVelocity=Vector2.zero; return; }
+            FollowRoute();
             var wanted=Vector2.ClampMagnitude((new Vector2(aimX,aimY)-m.position)*11,9);
+            if(chilled>0) wanted=Vector2.ClampMagnitude(wanted,4.5f);
             m.AddForce((wanted-m.linearVelocity)*21);
         }
 
@@ -365,6 +410,7 @@ namespace RollingSiege
             if(MenuOpen) return;
             float dt=Time.deltaTime;
             clock+=dt;
+            chilled=Mathf.Max(0,chilled-dt);
             shake=Mathf.Max(0,shake-1.1f*dt);
             Effects(dt);
             if(Run.State==Phase.Camp) Preview(dt);
@@ -375,6 +421,7 @@ namespace RollingSiege
                 if(Run.Turns!=turns)
                 {
                     pattern=0;
+                    branch=Position.y>=0?1:-1;
                     spawn=Run.Distance;
                     speaker.PlayOneShot(chime,.35f);
                 }
@@ -386,7 +433,7 @@ namespace RollingSiege
                 }
                 float step=Run.Distance-road;
                 road=Run.Distance;
-                if(!gateStarted && !MiniActive && Victories==Run.Upgrades && Run.LegDistance>=146) Challenge();
+                if(!gateStarted && !MiniActive && lastChallenge!=Run.Upgrades && Run.LegDistance>=146) Challenge();
                 if(!gateStarted && road>=spawn && !Run.AtFork && Run.LegDistance< SiegeRun.Leg-40)
                 {
                     Wave();
@@ -405,7 +452,7 @@ namespace RollingSiege
                 {
                     ResetInput();
                     Save();
-                    warning.enabled=false;
+                    warning.enabled=column.enabled=false;
                     hud.Refresh();
                 }
             }
@@ -424,7 +471,7 @@ namespace RollingSiege
             }
             warning.color=new Color(.89f,.09f,.05f,.31f);
             if(attack>0) return;
-            warning.enabled=false;
+            warning.enabled=column.enabled=false;
             attack=GateHP<22?1.65f:2.35f;
             for(int i=-1;i<=1;i++)
                 Spawn(Enemy.Bomb,6,dangerY+i*.48f,-10,0);
@@ -456,10 +503,12 @@ namespace RollingSiege
             a.flash-=dt;
             var r=a.art;
 
-            if(a.type!=Enemy.Bolt && a.type!=Enemy.Bomb && a.type!=Enemy.Arrow) a.pos.x-=step;
+            // Champions enter in camera space after the road stops.
+            if(a.type!=Enemy.Champion && a.type!=Enemy.Bolt && a.type!=Enemy.Bomb && a.type!=Enemy.Arrow) a.pos.x-=step;
             a.pos+=a.velocity*dt;
             Vector2 gap=Position-a.pos;
             RouteMove(a,dt,gap);
+            if(a.hazard!=Hazard.None && !MoveHazard(a,dt)) return;
             gap=Position-a.pos;
             switch(a.type)
             {
@@ -514,14 +563,16 @@ namespace RollingSiege
             }
             if(a.type==Enemy.Gate || a.type==Enemy.Champion)
             {
-                if(a.type==Enemy.Champion && Run.Hurt(12)) shake=.16f;
+                if(a.type==Enemy.Champion && Run.Hurt(9+Threat)) shake=.16f;
                 return;
             }
             int hit=a.type==Enemy.Arrow?5:a.type==Enemy.Tower?15:a.type==Enemy.Keg?12:9;
+            if(MiniActive) hit+=Threat;
             if(Run.Has(Gear.Guard) && wide) hit-=8;
             if(Run.Has(Gear.Blades) && !wide) hit-=8;
             if(Run.Hurt(hit))
             {
+                if(MiniActive) HazardHit(a);
                 art.motor.AddForce(Vector2.left*7,ForceMode2D.Impulse);
                 shake=.15f;
             }
@@ -534,6 +585,7 @@ namespace RollingSiege
         {
             if(!a.live || !Run.Moving) return;
             if(a.type==Enemy.Champion && shield) return;
+            if(a.type==Enemy.Champion && vulnerable) damage++;
             if(a.type==Enemy.Gate) GateHP-=Mathf.Min(a.hp,damage);
             a.hp-=damage;
             a.flash=.13f;

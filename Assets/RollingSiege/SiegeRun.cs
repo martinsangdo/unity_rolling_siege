@@ -49,6 +49,8 @@ namespace RollingSiege
         public Route Path {get; private set;}
         public Route North => (Route)(1+Upgrades%3);
         public Route South => (Route)(1+(Upgrades+1)%3);
+        public int Level => Math.Min(Campaign.Levels.Length-1,firstLevel+Math.Min(Upgrades,Legs-1));
+        internal int firstLevel;
         public float LegDistance => Distance-Upgrades*Leg;
         public bool AtFork => State==Phase.Road && Path==Route.Approach && LegDistance>=ForkStart;
         public int Turns {get; private set;}
@@ -77,6 +79,15 @@ namespace RollingSiege
             if(State!=Phase.Camp) return;
             MaxHp=Hp=Garage.Hull;
             State=Phase.Road;
+        }
+
+        internal void StartAt(int stage,Route route)
+        {
+            Start();
+            Upgrades=stage;
+            Path=route;
+            Distance=stage*Leg+(route==Route.Approach?0:ForkEnd);
+            if(stage==Legs) State=Phase.Fortress;
         }
 
         public void Tick(float dt,float lateral=0,bool blocked=false)
