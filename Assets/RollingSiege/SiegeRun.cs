@@ -1,0 +1,153 @@
+using System;
+
+namespace RollingSiege
+{
+    public enum Phase { Camp, Road, Workshop, Fortress, Victory, Wrecked }
+    public enum Route { Approach, Grove, Mines, Citadel }
+    public enum Gear { Guard, Archer, Plates, Powder, Blades, Forge, Magnet, Volley }
+    public enum Enemy { Torch, Bomber, Keg, Fence, Tower, Gold, Repair, Bolt, Bomb, Gate, Pine, Boulder, Rampart, Ranger, Miner, Knight, Sentry, Arrow, Champion }
+
+    public enum Machine { Royal, Iron, Forest, Goblin }
+    public enum Commander { Knight, Archer, Monk, Goblin }
+    public enum Ammo { Standard, Fire, Ice, Explosive }
+
+    [Serializable]
+    public class Garage
+    {
+        public int gold, armour, attack, wins;
+        public Machine machine;
+        public Commander commander;
+        public Ammo ammo;
+        public int Selection(int row)=>row==0?(int)machine:row==1?(int)commander:(int)ammo;
+        public void Select(int id)
+        {
+            if(id<0 || id>=12) return;
+            if(id<4) machine=(Machine)id;
+            else if(id<8) commander=(Commander)(id-4);
+            else ammo=(Ammo)(id-8);
+        }
+        public int Hull=>120+armour*15+(machine==Machine.Iron?30:0);
+        public float Interval=>SiegeRun.ShotInterval*(machine==Machine.Forest?.8f:1)*(commander==Commander.Archer?.85f:1);
+        public int BlastDamage=>(machine==Machine.Goblin?1:0)+(commander==Commander.Goblin?1:0)+(ammo==Ammo.Explosive?2:0);
+        public int Cost(bool hull) => 35 + 15*(hull ? armour : attack);
+        public bool Buy(bool hull)
+        {
+            int cost=Cost(hull);
+            if(gold<cost) return false;
+            gold-=cost;
+            if(hull) armour++; else attack++;
+            return true;
+        }
+    }
+
+    public sealed class SiegeRun
+    {
+        public const int Leg=160, Legs=5, Length=Leg*Legs;
+        public const float ShotInterval=.83f;
+        public const float Cruise=3.8f;
+        public const int ForkStart=19, ForkEnd=36;
+        public Route Path {get; private set;}
+        public Route North => (Route)(1+Upgrades%3);
+        public Route South => (Route)(1+(Upgrades+1)%3);
+        public float LegDistance => Distance-Upgrades*Leg;
+        public bool AtFork => State==Phase.Road && Path==Route.Approach && LegDistance>=ForkStart;
+        public int Turns {get; private set;}
+        public readonly Garage Garage;
+        public readonly bool[] gear=new bool[8];
+        public readonly Gear[] choices=new Gear[3];
+        public Phase State {get; private set;}
+        public int Hp, MaxHp, Loot, Kills, Upgrades;
+        public float Distance, Speed, Reload, Grace;
+        public bool Moving => State==Phase.Road || State==Phase.Fortress;
+        public bool Finished => State==Phase.Wrecked || State==Phase.Victory;
+        public bool Has(Gear item)=>gear[(int)item];
+        public int Power => 2+Garage.attack;
+        readonly Random random;
+        readonly Gear[] available=new Gear[8];
+
+        public SiegeRun(Garage garage,int seed)
+        {
+            Garage=garage;
+            random=new Random(seed);
+            MaxHp=Hp=garage.Hull;
+        }
+
+        public void Start()
+        {
+            if(State!=Phase.Camp) return;
+            MaxHp=Hp=Garage.Hull;
+            State=Phase.Road;
+        }
+
+        public void Tick(float dt,float lateral=0,bool blocked=false)
+        {
+            if(!Moving) return;
+            Grace=Math.Max(0,Grace-dt);
+            Reload=Math.Max(0,Reload-dt);
+            Speed=Math.Min(Cruise,Speed+dt*6);
+            if(State!=Phase.Road || blocked) return;
+            Distance+=Speed*dt;
+            if(AtFork && LegDistance>=ForkEnd)
+            {
+                Path=lateral>=0 ? North : South;
+                Turns++;
+                if(Path==Route.Grove) Heal(15);
+            }
+            if(Distance<(Upgrades+1)*Leg) return;
+            Distance=(Upgrades+1)*Leg;
+            State=Phase.Workshop;
+            int n=0;
+            for(int i=0;i<gear.Length;i++) if(!gear[i]) available[n++]=(Gear)i;
+            for(int i=0;i<3;i++)
+            {
+                int j=random.Next(n);
+                choices[i]=available[j];
+                available[j]=available[--n];
+            }
+        }
+
+        public void ChangeLoadout(int id)
+        {
+            float fraction=Reload/Garage.Interval;
+            Garage.Select(id);
+            Reload=fraction*Garage.Interval;
+            int hull=Garage.Hull+(Has(Gear.Plates)?35:0);
+            if(MaxHp!=hull)
+            {
+                Hp=Math.Max(1,(int)Math.Round((double)Hp*hull/MaxHp));
+                MaxHp=hull;
+            }
+        }
+
+        public void Choose(int index)
+        {
+            if(State!=Phase.Workshop || index<0 || index>2) return;
+            Gear item=choices[index];
+            gear[(int)item]=true;
+            Upgrades++;
+            Path=Route.Approach;
+            if(item==Gear.Plates){ MaxHp+=35; Hp+=35; }
+            Heal(22);
+            Grace=1;
+            State=Upgrades==Legs?Phase.Fortress:Phase.Road;
+        }
+
+        public void Heal(int amount) => Hp=Math.Min(MaxHp,Hp+amount);
+        public bool Hurt(int damage)
+        {
+            if(!Moving || Grace>0) return false;
+            Hp=Math.Max(0,Hp-Math.Max(1,damage-(Has(Gear.Plates)?3:0)-(Garage.commander==Commander.Knight?2:0)));
+            Grace=.72f;
+            if(Hp==0) End(false);
+            return true;
+        }
+
+        public void End(bool victory)
+        {
+            if(!Moving) return;
+            State=victory?Phase.Victory:Phase.Wrecked;
+            if(victory){ Loot+=60; Garage.wins++; }
+            Garage.gold+=Loot;
+        }
+    }
+}

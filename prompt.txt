@@ -1,0 +1,34 @@
+Act as a Senior Unity 2D Game Developer and Systems Architect. Build the core C# scripts and scene setup instructions for a 2D portrait-mode mobile game called "Bumper Bastion" — a downhill medieval physics Pachinko/siege hybrid using 2D sprites from the "Tiny Swords" (https://pixelfrog-assets.itch.io/tiny-swords) CC0 asset pack (no 3D geometry primitives).
+
+### 1. Technical & Performance Constraints
+- Engine: Unity 2D (URP), targeting mid-range Android & iOS phones at a locked 60 FPS.
+- Orientation: Portrait (9:16), responsive camera width scaling so the playfield fits all mobile aspect ratios.
+- Architecture: 100% offline, no backend required. Save progression (stage unlocked, gold, permanent upgrades) locally via encrypted JSON or PlayerPrefs.
+- Optimization: Use Object Pooling for projectiles, arrows, floating damage numbers, and hit particles (zero Instantiate/Destroy during active drops). Use SpriteRenderer and Unity 2D Physics (Rigidbody2D, CircleCollider2D, PhysicsMaterial2D).
+
+### 2. Core Gameplay Loop & Mechanics
+- **Top Castle Launcher:** At the top of the screen, a castle gate/cannon aims downward. Touch-and-drag displays a dotted trajectory preview line (`LineRenderer`); releasing launches the selected unit downward.
+- **Playfield & Interactive Bumpers:** Gravity pulls the launched unit down a vertical hill populated with medieval bumpers:
+  - **Sheep Bumper:** High bounciness (`PhysicsMaterial2D`), awards +Gold and increases the active bounce combo multiplier (`x1.5`, `x2.0`, etc.).
+  - **Explosive Barrel:** Detonates on impact, dealing AoE damage to nearby wooden barricades and launching the unit upward for extended combo chains.
+  - **Barracks Splitter:** Splits the active falling unit into 2 smaller clones on contact.
+  - **Gold Rock:** Awards bonus gold when struck.
+- **3 Distinct Playable Units (Queue/Deck at bottom):**
+  - **Knight (Heavy):** High mass, smashes straight through weak wooden fences, deals heavy multiplier damage at the bottom gate.
+  - **Archer (Split/Ranged):** Every time the Archer bounces off any bumper, it fires 3 horizontal arrows (`ObjectPool`) that damage nearby obstacles/goblins.
+  - **Worker/Pawn (Greedy):** Collects 2x gold from Gold Rocks and Sheep on contact.
+- **Bottom Goblin Fortress (Win/Lose Condition):** At the bottom of the hill is a Goblin Gate/Boss with a visible HP bar. When a unit crosses the bottom line, it slams into the Goblin Gate, dealing `BaseDamage * CurrentBounceMultiplier` and spawning a brief melee slash animation before despawning. Players have a limited number of units (e.g., 6 launches) to destroy the Goblin Gate.
+
+### 3. Monetization Hooks (AdMob Ready)
+- Create a clean `AdManager.cs` stub with Unity Events for:
+  - **Rewarded Ad 1 ("Extra Knight"):** Grants +2 extra unit launches when the player runs out of units while the Goblin Gate is below 30% HP.
+  - **Rewarded Ad 2 ("Double Gold"):** Multiplies stage completion gold by 2x.
+  - **Interstitial Ad:** Triggered only on the Stage Victory/Defeat screen (never mid-drop).
+
+### 4. Deliverables Needed
+Please provide:
+1. **Scene Hierarchy & Physics2D Setup:** Exact layer collision matrix, Rigidbody2D settings, and `PhysicsMaterial2D` values so bounces feel snappy and never get stuck horizontally.
+2. **`LauncherController.cs`:** Touch-drag aiming with angle clamping, dotted trajectory line preview, and unit launch logic.
+3. **`BumperUnit.cs`:** Handles bounce combo multiplier tracking, unit-specific bounce abilities (Archer arrow burst, Knight fence smash), and bottom gate impact damage.
+4. **`InteractiveBumper.cs`:** Modular script supporting Sheep, Explosive Barrel, Barracks Splitter, and Gold Rock behaviors with tweened squash-and-stretch feedback (no external paid assets required, use simple coroutine scaling).
+5. **`GameManager.cs` & `SimpleObjectPool.cs`:** Manages unit queue, Goblin Gate HP, local save data, and zero-allocation pooling.
