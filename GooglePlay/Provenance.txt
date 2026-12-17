@@ -1,0 +1,9 @@
+Private release notes — do not paste into the store listing.
+
+Screenshots are unedited Unity 6000.6.10f1 Play Mode camera renders from the RollingSiege scene. Temporary copies of RollingSmoke used a 1920x1080 RGB target and sampled replay battles. No device frames or overlays were added. Check visual parity with the Android release build before publishing.
+
+Art evidence in repository: Documentation/RollingBossArt.md (integrated campaign sheets, source revisions and SHA-256), Assets/TinySwords/LICENSE.txt (legacy Update 010 only). CC0 permits commercial use, changes, game distribution, monetization, store media and paid promotion without attribution. https://creativecommons.org/publicdomain/zero/1.0/
+HUD text is rasterized by Unity using built-in LegacyRuntime.ttf. No font files included. Unity terms https://unity.com/legal/editor-terms-of-service/software
+Feature.png is original AI-generated promotional artwork created with OpenAI image generation for this listing, resized and center cropped. Source exec-c2b0aa53-78a2-4535-9508-a54d404c94db.png. OpenAI assigns output rights to the user to the extent permitted by law, subject to applicable account terms. https://openai.com/policies/terms-of-use/ . No third-party art supplied to the generator. Output is not guaranteed exclusive. Check brand rights separately.
+
+Icon.png is a 512x512 RGBA resize of Assets/RollingSiege/SiegeLauncher.png. Source SHA-256 matched Documentation/AssetRights.md. Store and advertising use covered there. No credit required.

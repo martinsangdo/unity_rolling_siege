@@ -1,0 +1,30 @@
+Android app name
+Rolling Siege
+
+Package name
+com.xufagroup.rolling_siege_ballista
+
+Google Play title
+Rolling Siege: Ballista Rush
+
+Short title
+Rolling Siege
+
+Short description
+Dodge cannon fire, charge your ballista and storm fortresses across 50 levels.
+
+Full description
+Your ballista keeps rolling. A fortress blocks the road, cannonballs are closing in, and you have time for one shot. Do you fire now or hold for a piercing bolt?
+
+Drag to steer, tap to shoot, or hold and release to punch through the front line. Use a second finger to charge while you dodge. Slip past incoming shots and chain takedowns to push your score multiplier to 5x.
+
+Build your siege cart
+Mix four machines, four commanders and four ammo types for 64 combinations, all available from the start. Try ice bolts with the Monk or pair the Goblin with explosive ammo. Test-fire your build in the garage before you hit the road.
+
+Choose your route
+Steer across a bridge to pick your path. Head for repairs when your hull is low or follow the gold trail to fund garage upgrades. Each workshop adds another tier to your ballista and lets you choose a new part.
+
+Break the defenses
+Fight through 50 levels across 10 chapters. Watch for attack warnings, dodge ambushes and shoot the cannons off shielded champions. Take your upgraded cart into each chapter’s final siege and bring down the fortress towers.
+
+Return to a saved checkpoint or replay a favorite battle to try a different build.

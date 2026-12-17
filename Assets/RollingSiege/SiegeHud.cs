@@ -26,6 +26,7 @@ namespace RollingSiege
         Font font;
         Transform root,camp,work,end,top;
         Text bank,stats,message,health,progress,title,report,garage;
+        Button bonus;
         Text chain,combat,workHint;
         Image healthBar,rangeBar,reloadBar;
         readonly Image[] phaseMarks=new Image[BossPhases.Final];
@@ -183,12 +184,13 @@ namespace RollingSiege
                 icons[i].preserveAspect=true;
                 descriptions[i]=Label(b.transform,"Description",0,-77,348,117,22,Color.white);
             }
-            end=Panel(root,0,0,870,470,Ink).transform;
-            title=Label(end,"Result",0,136,830,98,54,Gold);
-            report=Label(end,"Rewards",0,4,830,135,28,Color.white);
-            Button(end,"GARAGE",-280,-138,245,77,Blue,game.Camp);
-            Button(end,"LEVEL SELECT",0,-138,260,77,Blue,()=>BrowseLevels(Run.Level/SiegeRun.Legs));
-            advance=Button(end,"CONTINUE",280,-138,265,77,Gold,game.ContinueCampaign);
+            end=Panel(root,0,0,870,550,Ink).transform;
+            title=Label(end,"Result",0,203,830,98,54,Gold);
+            report=Label(end,"Rewards",0,80,830,135,28,Color.white);
+            bonus=Button(end,"WATCH AD",0,-52,510,68,Blue,game.WatchVictoryAd);
+            Button(end,"GARAGE",-280,-171,245,77,Blue,game.Camp);
+            Button(end,"LEVEL SELECT",0,-171,260,77,Blue,()=>BrowseLevels(Run.Level/SiegeRun.Legs));
+            advance=Button(end,"CONTINUE",280,-171,265,77,Gold,game.ContinueCampaign);
             BuildMenu();
         }
 
@@ -229,6 +231,10 @@ namespace RollingSiege
                 descriptions[i].text=details[id];
                 icons[i].sprite=art.gear[id];
             }
+            bonus.gameObject.SetActive(game.CanWatchVictoryAd || Run.BonusClaimed);
+            bonus.interactable=!Run.BonusClaimed;
+            bonus.GetComponentInChildren<Text>().text=Run.BonusClaimed?
+                $"+{Run.VictoryBonus} BONUS GOLD SAVED":$"WATCH AD   +{Run.VictoryBonus} GOLD (50%)";
             bool victory=Run.State==Phase.Victory;
             title.text=!victory?"CART WRECKED":Run.IsReplay?"FORTRESS FALLEN":
                 g.Complete?"CAMPAIGN COMPLETE":$"CHAPTER {Run.Chapter} COMPLETE";

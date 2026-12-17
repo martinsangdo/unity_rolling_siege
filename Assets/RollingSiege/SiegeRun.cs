@@ -70,6 +70,17 @@ namespace RollingSiege
         public int Chapter=>firstLevel/Legs+1;
         public bool IsReplay {get; private set;}
         int banked;
+        public int VictoryBonus {get; private set;}
+        public bool BonusClaimed {get; private set;}
+
+        public bool ClaimVictoryBonus()
+        {
+            if(VictoryBonus<=0 || BonusClaimed) return false;
+            BonusClaimed=true;
+            Garage.gold+=VictoryBonus;
+            return true;
+        }
+
         public int Unbanked=>Loot-banked;
         internal void BankLoot()
         {
@@ -263,6 +274,7 @@ namespace RollingSiege
                 Garage.wins++;
                 if(!IsReplay && Upgrades==Legs)
                 {
+                    if(Chapter>1) VictoryBonus=Loot/2;
                     Garage.clearedChapters++;
                     Garage.chapterParts=null;
                     Garage.workshop=null;

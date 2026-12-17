@@ -129,6 +129,7 @@ namespace RollingSiege
             column.color=new Color(1,.38f,.04f,.36f);
             hud.Setup(this,art);
             Camp();
+            victoryAds.Initialize();
         }
 
         AudioClip Sound(float duration,float pitch,float noise)
@@ -205,6 +206,7 @@ namespace RollingSiege
         {
             if(Run.State!=Phase.Camp) return;
             Run.Start();
+            if(Run.Chapter>1) victoryAds.Preload();
             if(Run.State!=Phase.Camp) EnterStage();
         }
 
@@ -995,6 +997,6 @@ namespace RollingSiege
             }
         }
         void OnApplicationFocus(bool focus){ if(!focus && Run!=null) ResetInput(); }
-        void OnDestroy(){if(MenuOpen) Time.timeScale=previousScale;Destroy(crunch);Destroy(shot);Destroy(blast);Destroy(chime);}
+        void OnDestroy(){victoryAds.Dispose();if(MenuOpen) Time.timeScale=previousScale;Destroy(crunch);Destroy(shot);Destroy(blast);Destroy(chime);}
     }
 }
